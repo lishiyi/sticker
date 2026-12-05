@@ -1,0 +1,208 @@
+{
+  "id": "cozy-cafe-01",
+  "name": "街角咖啡馆",
+  "silhouetteColor": "rgba(120, 113, 108, 0.34)",
+  "silhouetteStroke": "rgba(255, 255, 255, 0.75)",
+  "stickers": {
+    "rug_lounge": {
+      "name": "几何编织大地毯",
+      "zIndex": 10,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "bakedScale": 0.48
+    },
+    "wall_shelf": {
+      "name": "后墙三层原木挂架",
+      "zIndex": 15,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "bakedScale": 0.28
+    },
+    "menu_board": {
+      "name": "手写黑板菜单墙牌",
+      "zIndex": 16,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "bakedScale": 0.24
+    },
+    "bookshelf_corner": {
+      "name": "角落窄木书柜",
+      "zIndex": 20,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "bakedScale": 0.3
+    },
+    "sofa_booth": {
+      "name": "焦糖皮质双人卡座",
+      "zIndex": 26,
+      "stage": 1,
+      "dependsOn": ["rug_lounge"],
+      "snapRadius": 60,
+      "bakedScale": 0.36
+    },
+    "counter_main": {
+      "name": "L 型原木咖啡吧台",
+      "zIndex": 30,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "bakedScale": 0.44
+    },
+    "table_round": {
+      "name": "室内原木小圆桌",
+      "zIndex": 40,
+      "stage": 1,
+      "dependsOn": ["rug_lounge"],
+      "snapRadius": 55,
+      "bakedScale": 0.24
+    },
+    "outdoor_table": {
+      "name": "街角铁艺露天小桌",
+      "zIndex": 52,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "bakedScale": 0.22
+    },
+    "espresso_machine": {
+      "name": "复古双头意式咖啡机",
+      "zIndex": 34,
+      "stage": 2,
+      "dependsOn": ["counter_main"],
+      "snapRadius": 50,
+      "bakedScale": 0.16
+    },
+    "pastry_case": {
+      "name": "玻璃可颂甜品展示柜",
+      "zIndex": 35,
+      "stage": 2,
+      "dependsOn": ["counter_main"],
+      "snapRadius": 55,
+      "bakedScale": 0.18
+    },
+    "cash_register": {
+      "name": "复古木纹点单收银台",
+      "zIndex": 36,
+      "stage": 2,
+      "dependsOn": ["counter_main"],
+      "snapRadius": 48,
+      "bakedScale": 0.13
+    },
+    "bar_stools": {
+      "name": "高脚木吧台凳（双只组）",
+      "zIndex": 46,
+      "stage": 2,
+      "dependsOn": ["counter_main"],
+      "snapRadius": 55,
+      "bakedScale": 0.24
+    },
+    "cafe_chair_back": {
+      "name": "藤编餐椅（桌后侧）",
+      "zIndex": 38,
+      "stage": 2,
+      "dependsOn": ["table_round"],
+      "snapRadius": 48,
+      "bakedScale": 0.18
+    },
+    "cafe_chair_front": {
+      "name": "藤编餐椅（桌前侧）",
+      "zIndex": 48,
+      "stage": 2,
+      "dependsOn": ["table_round"],
+      "snapRadius": 48,
+      "bakedScale": 0.18
+    },
+    "monstera_pot": {
+      "name": "奶油陶瓷盆大龟背竹",
+      "zIndex": 28,
+      "stage": 2,
+      "dependsOn": ["bookshelf_corner"],
+      "snapRadius": 50,
+      "bakedScale": 0.24
+    },
+    "outdoor_chairs": {
+      "name": "露天铁艺折叠椅（双只组）",
+      "zIndex": 56,
+      "stage": 2,
+      "dependsOn": ["outdoor_table"],
+      "snapRadius": 55,
+      "bakedScale": 0.26
+    },
+    "a_frame_sign": {
+      "name": "街角木质 A 字黑板立牌",
+      "zIndex": 60,
+      "stage": 2,
+      "dependsOn": ["outdoor_table"],
+      "snapRadius": 50,
+      "bakedScale": 0.16
+    },
+    "coffee_jars": {
+      "name": "挂架咖啡豆罐与手冲壶组",
+      "zIndex": 18,
+      "stage": 3,
+      "dependsOn": ["wall_shelf"],
+      "snapRadius": 45,
+      "bakedScale": 0.16
+    },
+    "books_and_vinyl": {
+      "name": "黑胶唱片与精装书组",
+      "zIndex": 22,
+      "stage": 3,
+      "dependsOn": ["bookshelf_corner"],
+      "snapRadius": 45,
+      "bakedScale": 0.15
+    },
+    "barista": {
+      "name": "墨绿围裙咖啡师",
+      "zIndex": 24,
+      "stage": 3,
+      "dependsOn": ["counter_main", "espresso_machine"],
+      "snapRadius": 50,
+      "bakedScale": 0.24
+    },
+    "sleeping_cat": {
+      "name": "蜷缩打盹三花店猫",
+      "zIndex": 29,
+      "stage": 3,
+      "dependsOn": ["sofa_booth"],
+      "snapRadius": 45,
+      "bakedScale": 0.12
+    },
+    "table_vase": {
+      "name": "迷你陶瓷干花小瓶",
+      "zIndex": 42,
+      "stage": 3,
+      "dependsOn": ["table_round"],
+      "snapRadius": 45,
+      "bakedScale": 0.09
+    },
+    "latte_set": {
+      "name": "拉花拿铁与可颂木托盘",
+      "zIndex": 44,
+      "stage": 3,
+      "dependsOn": ["table_round", "espresso_machine"],
+      "snapRadius": 45,
+      "bakedScale": 0.1
+    },
+    "vintage_bike": {
+      "name": "街角薄荷绿复古单车",
+      "zIndex": 64,
+      "stage": 3,
+      "dependsOn": ["a_frame_sign"],
+      "snapRadius": 55,
+      "bakedScale": 0.28
+    },
+    "pendant_lights": {
+      "name": "暖黄玻璃复古吊灯与木梁组",
+      "zIndex": 90,
+      "stage": 3,
+      "dependsOn": ["counter_main", "pastry_case"],
+      "snapRadius": 55,
+      "bakedScale": 0.34
+    }
+  }
+}

@@ -87,16 +87,43 @@ test('mobile touch flow: tray swipe isolation, miss rebound, touch-lift snap, an
   await expect(page.getByTestId('progress-badge')).toHaveText('2 / 4');
   await expect(page.getByTestId('tray-item-counter')).toHaveCount(0);
 
-  // 4. Stage 2 自动解锁并完成全关
+  // 4. 刷新续玩：进度与已解锁 Stage 2 持久恢复
+  await page.reload();
+  await expect(page.locator('canvas').first()).toBeVisible();
+  await expect(page.getByTestId('progress-badge')).toHaveText('2 / 4');
   await expect(page.getByTestId('tray-item-cat')).toBeVisible();
   await expect(page.getByTestId('tray-item-coffee_machine')).toBeVisible();
+  await page.waitForFunction(() => {
+    const pt = window.__STICKER_TEST__?.getTargetScreenPoint('cat');
+    return pt !== null && pt !== undefined && pt.renderedHeight > 0;
+  });
 
+  // 5. 完成 Stage 2 并触发通关仪式
   await snapStickerByTouch(page, 'cat');
   await expect(page.getByTestId('progress-badge')).toHaveText('3 / 4');
 
   await snapStickerByTouch(page, 'coffee_machine');
   await expect(page.getByTestId('progress-badge')).toHaveText('4 / 4');
   await expect(page.getByTestId('complete-banner')).toBeVisible();
+
+  // 6. 延时回放：校验 isTimelapsing() 从 true 过渡到 false
+  await page.getByTestId('btn-timelapse').click();
+  const startedTimelapsing = await page.evaluate(
+    () => window.__STICKER_TEST__?.isTimelapsing() ?? false
+  );
+  expect(startedTimelapsing).toBe(true);
+  await page.waitForFunction(
+    () => window.__STICKER_TEST__?.isTimelapsing() === false,
+    undefined,
+    { timeout: 5000 }
+  );
+
+  // 7. 纪念海报预览：校验 data:image/(png|jpeg);base64,
+  await page.getByTestId('btn-poster').click();
+  const posterImg = page.getByTestId('poster-preview');
+  await expect(posterImg).toBeVisible();
+  const posterSrc = await posterImg.getAttribute('src');
+  expect(posterSrc).toMatch(/^data:image\/(png|jpeg);base64,/);
 
   expect(pageErrors).toEqual([]);
 });
