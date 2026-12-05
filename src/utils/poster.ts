@@ -1,20 +1,11 @@
 import type { LevelConfig } from '../types/level.ts';
+import { loadImageWithRetry } from './assetLoader.ts';
 
 export interface PosterOptions {
   level: LevelConfig;
   elapsedSeconds: number;
   blindMode: boolean;
   completedAt: string | null;
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = (err) => reject(err);
-    img.src = src;
-  });
 }
 
 function formatDuration(seconds: number): string {
@@ -65,9 +56,9 @@ export async function generatePosterDataUrl(
   const { level, elapsedSeconds, blindMode, completedAt } = options;
 
   const [baseImg, ...stickerEntries] = await Promise.all([
-    loadImage(level.baseImage),
+    loadImageWithRetry(level.baseImage),
     ...level.stickers.map(async (s) => {
-      const img = await loadImage(s.image);
+      const img = await loadImageWithRetry(s.image);
       return [s.id, img] as const;
     }),
   ]);

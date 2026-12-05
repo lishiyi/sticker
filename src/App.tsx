@@ -26,7 +26,11 @@ import { soundEngine } from './utils/sound.ts';
 import { generatePosterDataUrl } from './utils/poster.ts';
 import { useLevelLoader } from './hooks/useLevelLoader.ts';
 import { useLevelGame } from './hooks/useLevelGame.ts';
-import { SceneCanvas, type SceneCanvasHandle } from './components/SceneCanvas.tsx';
+import {
+  SceneCanvas,
+  type AssetLoadProgress,
+  type SceneCanvasHandle,
+} from './components/SceneCanvas.tsx';
 import { StickerTray } from './components/StickerTray.tsx';
 import { LevelSelector } from './components/LevelSelector.tsx';
 
@@ -109,6 +113,23 @@ export function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [firstStepGuide, setFirstStepGuide] =
     useState<FirstStepGuideCoords | null>(null);
+  const [assetProgress, setAssetProgress] = useState<AssetLoadProgress>({
+    loading: true,
+    loaded: 0,
+    total: 0,
+    failedCount: 0,
+    retrying: false,
+  });
+
+  const otherThumbnails = useMemo(
+    () =>
+      manifest
+        .filter((item) => item.id !== level.id)
+        .map((item) => item.resolvedThumbnail),
+    [manifest, level.id]
+  );
+
+  const isOverlayLoading = isLoading || assetProgress.loading;
 
   const toastTimerRef = useRef<number | null>(null);
   const stageSoundTimerRef = useRef<number | null>(null);
@@ -180,7 +201,7 @@ export function App() {
   // 零文字 3 秒首步引导：placedIds 为空且本会话尚未引导过时展示
   useEffect(() => {
     if (
-      isLoading ||
+      isOverlayLoading ||
       mode !== 'play' ||
       isComplete ||
       isE2E ||
@@ -230,7 +251,14 @@ export function App() {
         guideStartTimerRef.current = null;
       }
     };
-  }, [isLoading, mode, isComplete, isE2E, save.placedIds.length, activeStickers]);
+  }, [
+    isOverlayLoading,
+    mode,
+    isComplete,
+    isE2E,
+    save.placedIds.length,
+    activeStickers,
+  ]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -412,6 +440,22 @@ export function App() {
     canvasRef.current?.resetView();
   }, []);
 
+  const handleRetryFailedAssets = useCallback(() => {
+    canvasRef.current?.retryFailedAssets();
+  }, []);
+
+  const loadPercent =
+    assetProgress.total > 0
+      ? Math.min(
+          100,
+          Math.round(
+            ((assetProgress.loaded + assetProgress.failedCount) /
+              assetProgress.total) *
+              100
+          )
+        )
+      : 0;
+
   return (
     <div className="app-shell">
       <SceneCanvas
@@ -420,17 +464,54 @@ export function App() {
         mode={mode}
         blindMode={save.blindMode}
         isE2E={isE2E}
+        currentStage={currentStage}
         placedIdSet={placedIdSet}
         activeStickers={activeStickers}
+        otherThumbnails={otherThumbnails}
         selectedStickerId={selectedStickerId}
         editorStageFilter={editorStageFilter}
         onSelectSticker={setSelectedStickerId}
         onMoveSticker={handleMoveSticker}
+        onAssetLoadProgress={setAssetProgress}
       />
 
-      {isLoading && (
+      {isOverlayLoading && (
         <div className="loading-overlay" data-testid="loading-overlay">
-          <div className="loading-card">正在加载关卡素材…</div>
+          <div className="loading-card">
+            <div className="loading-label">
+              {isLoading || assetProgress.total === 0
+                ? '正在加载关卡素材…'
+                : `正在加载关卡素材… ${assetProgress.loaded}/${assetProgress.total}`}
+            </div>
+            <div
+              className="loading-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={isLoading ? 0 : loadPercent}
+            >
+              <div
+                className="loading-progress-bar"
+                style={{ width: `${isLoading ? 12 : loadPercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isOverlayLoading && assetProgress.failedCount > 0 && (
+        <div className="asset-retry-bar-wrap" role="alert">
+          <button
+            type="button"
+            className="asset-retry-bar"
+            data-testid="asset-retry-banner"
+            disabled={assetProgress.retrying}
+            onClick={handleRetryFailedAssets}
+          >
+            {assetProgress.retrying
+              ? '正在重新加载失败素材…'
+              : '部分素材加载失败，点击重试'}
+          </button>
         </div>
       )}
 
