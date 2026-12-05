@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate level configs
+        run: npm run validate:levels
+
       - name: Run unit tests
         run: npm run test:unit
 

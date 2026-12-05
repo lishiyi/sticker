@@ -25,6 +25,14 @@ import {
   getOrCreateSilhouette,
 } from '../utils/silhouette.ts';
 import { spawnSnapParticles } from '../utils/particles.ts';
+import {
+  BASE_IMAGE_ASSET_ID,
+  TIER0_CONCURRENCY,
+  TIER1_CONCURRENCY,
+  loadAssetBatch,
+  splitLevelAssetTiers,
+  type AssetItem,
+} from '../utils/assetLoader.ts';
 
 const HIGHLIGHT_SILHOUETTE_COLOR = 'rgba(242, 184, 75, 0.44)';
 const HIGHLIGHT_SILHOUETTE_STROKE = 'rgba(255, 255, 255, 0.98)';
@@ -35,6 +43,14 @@ const EDGE_PAN_MAX_SPEED = 420; // px/sec
 export interface DropStickerResult {
   hit: boolean;
   nearWrongStickerId: string | null;
+}
+
+export interface AssetLoadProgress {
+  loading: boolean;
+  loaded: number;
+  total: number;
+  failedCount: number;
+  retrying?: boolean;
 }
 
 export interface SceneCanvasHandle {
@@ -62,6 +78,7 @@ export interface SceneCanvasHandle {
   focusHint: (stickerId: string) => void;
   playTimelapse: (orderedPlacedIds: string[], onComplete?: () => void) => void;
   stopTimelapse: () => void;
+  retryFailedAssets: () => void;
 }
 
 export interface SceneCanvasProps {
@@ -69,12 +86,15 @@ export interface SceneCanvasProps {
   mode: GameMode;
   blindMode: boolean;
   isE2E: boolean;
+  currentStage: number;
   placedIdSet: Set<string>;
   activeStickers: StickerDef[];
+  otherThumbnails?: readonly string[];
   selectedStickerId?: string | null;
   editorStageFilter?: number | 'all';
   onSelectSticker?: (stickerId: string | null) => void;
   onMoveSticker?: (stickerId: string, targetX: number, targetY: number) => void;
+  onAssetLoadProgress?: (progress: AssetLoadProgress) => void;
 }
 
 interface ActiveDragInfo {
@@ -82,16 +102,6 @@ interface ActiveDragInfo {
   clientX: number;
   clientY: number;
   pointerType: string;
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = (err) => reject(err);
-    img.src = src;
-  });
 }
 
 function prefersReducedMotion(): boolean {
@@ -106,12 +116,15 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       mode,
       blindMode,
       isE2E,
+      currentStage,
       placedIdSet,
       activeStickers,
+      otherThumbnails,
       selectedStickerId,
       editorStageFilter = 'all',
       onSelectSticker,
       onMoveSticker,
+      onAssetLoadProgress,
     },
     ref
   ) {
@@ -141,6 +154,12 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
     const hasInitialFitRef = useRef<string | null>(null);
     const [assetsVersion, setAssetsVersion] = useState(0);
 
+    // 两级渐进预加载状态与中止句柄
+    const assetAbortRef = useRef<AbortController | null>(null);
+    const failedAssetsRef = useRef<AssetItem[]>([]);
+    const loadedLevelKeyRef = useRef<string | null>(null);
+    const isRetryingAssetsRef = useRef(false);
+
     // 多点触控与拖拽严格互斥状态
     const isStickerDraggingRef = useRef(false);
     const isPinchingRef = useRef(false);
@@ -169,24 +188,30 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       mode,
       blindMode,
       isE2E,
+      currentStage,
       placedIdSet,
       activeStickers,
+      otherThumbnails,
       selectedStickerId,
       editorStageFilter,
       onSelectSticker,
       onMoveSticker,
+      onAssetLoadProgress,
     });
     latestPropsRef.current = {
       level,
       mode,
       blindMode,
       isE2E,
+      currentStage,
       placedIdSet,
       activeStickers,
+      otherThumbnails,
       selectedStickerId,
       editorStageFilter,
       onSelectSticker,
       onMoveSticker,
+      onAssetLoadProgress,
     };
 
     const clampStagePosition = useCallback(
@@ -1003,6 +1028,89 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       ]
     );
 
+    const applyLoadedAsset = useCallback(
+      (item: AssetItem, img: HTMLImageElement, warmSilhouette: boolean) => {
+        const curLevel = latestPropsRef.current.level;
+        if (item.id === BASE_IMAGE_ASSET_ID) {
+          const baseLayer = baseLayerRef.current;
+          if (baseLayer) {
+            if (!baseImageNodeRef.current) {
+              const node = new Konva.Image({
+                image: img,
+                x: 0,
+                y: 0,
+                width: curLevel.canvasWidth,
+                height: curLevel.canvasHeight,
+                listening: false,
+              });
+              baseLayer.add(node);
+              baseImageNodeRef.current = node;
+            } else {
+              baseImageNodeRef.current.image(img);
+              baseImageNodeRef.current.width(curLevel.canvasWidth);
+              baseImageNodeRef.current.height(curLevel.canvasHeight);
+            }
+            baseLayer.batchDraw();
+          }
+          return;
+        }
+
+        if (item.kind === 'sticker') {
+          loadedImagesRef.current.set(item.id, img);
+          if (warmSilhouette) {
+            getOrCreateSilhouette(
+              img,
+              curLevel.silhouetteColor ?? DEFAULT_SILHOUETTE_COLOR,
+              curLevel.silhouetteStroke ?? DEFAULT_SILHOUETTE_STROKE
+            );
+          }
+        }
+      },
+      []
+    );
+
+    const retryFailedAssets = useCallback(() => {
+      if (isRetryingAssetsRef.current || failedAssetsRef.current.length === 0) {
+        return;
+      }
+
+      const toRetry = [...failedAssetsRef.current];
+      const signal = assetAbortRef.current?.signal;
+      isRetryingAssetsRef.current = true;
+
+      latestPropsRef.current.onAssetLoadProgress?.({
+        loading: false,
+        loaded: 0,
+        total: toRetry.length,
+        failedCount: toRetry.length,
+        retrying: true,
+      });
+
+      void loadAssetBatch(toRetry, {
+        concurrency: TIER0_CONCURRENCY,
+        signal,
+        onItemSuccess: (item, img) => {
+          if (signal?.aborted) return;
+          applyLoadedAsset(item, img, item.kind === 'sticker');
+        },
+      }).then((result) => {
+        if (result.aborted || signal?.aborted) {
+          isRetryingAssetsRef.current = false;
+          return;
+        }
+        isRetryingAssetsRef.current = false;
+        failedAssetsRef.current = result.failed;
+        setAssetsVersion((v) => v + 1);
+        latestPropsRef.current.onAssetLoadProgress?.({
+          loading: false,
+          loaded: result.loaded.size,
+          total: toRetry.length,
+          failedCount: result.failed.length,
+          retrying: false,
+        });
+      });
+    }, [applyLoadedAsset]);
+
     useImperativeHandle(
       ref,
       () => ({
@@ -1074,6 +1182,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         focusHint,
         playTimelapse,
         stopTimelapse,
+        retryFailedAssets,
       }),
       [
         applyInitialOrResetViewport,
@@ -1082,6 +1191,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         focusHint,
         getViewportTransform,
         playTimelapse,
+        retryFailedAssets,
         shakeStickerNode,
         stopTimelapse,
         updateStickerDrag,
@@ -1347,62 +1457,103 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       stopTimelapse,
     ]);
 
-    // 2. 加载底图与贴纸图片资源
+    // 2. 两级渐进预加载：Tier 0（并发 6）完成后立即解除遮罩并居中，后台静默预热 Tier 1（并发 3）并缓存剪影
     useEffect(() => {
-      let cancelled = false;
+      assetAbortRef.current?.abort();
+      const controller = new AbortController();
+      assetAbortRef.current = controller;
+      const { signal } = controller;
+
+      if (loadedLevelKeyRef.current !== level.id) {
+        loadedLevelKeyRef.current = level.id;
+        loadedImagesRef.current.clear();
+      }
+      failedAssetsRef.current = [];
+      isRetryingAssetsRef.current = false;
+
+      const {
+        placedIdSet: curPlacedIdSet,
+        currentStage: curStage,
+        otherThumbnails: curOtherThumbnails,
+      } = latestPropsRef.current;
+
+      const { tier0, tier1 } = splitLevelAssetTiers({
+        level,
+        mode,
+        placedIdSet: curPlacedIdSet,
+        currentStage: curStage,
+        otherThumbnails: curOtherThumbnails,
+      });
 
       async function loadLevelAssets() {
-        try {
-          const [baseImg, ...stickerEntries] = await Promise.all([
-            loadImage(level.baseImage),
-            ...level.stickers.map(async (s) => {
-              const img = await loadImage(s.image);
-              return [s.id, img] as const;
-            }),
-          ]);
+        latestPropsRef.current.onAssetLoadProgress?.({
+          loading: true,
+          loaded: 0,
+          total: tier0.length,
+          failedCount: 0,
+          retrying: false,
+        });
 
-          if (cancelled) return;
+        const tier0Result = await loadAssetBatch(tier0, {
+          concurrency: TIER0_CONCURRENCY,
+          signal,
+          onItemSuccess: (item, img) => {
+            if (signal.aborted) return;
+            applyLoadedAsset(item, img, false);
+          },
+          onProgress: (loaded, total, failed) => {
+            if (signal.aborted) return;
+            latestPropsRef.current.onAssetLoadProgress?.({
+              loading: true,
+              loaded,
+              total,
+              failedCount: failed,
+              retrying: false,
+            });
+          },
+        });
 
-          const baseLayer = baseLayerRef.current;
-          if (baseLayer) {
-            if (!baseImageNodeRef.current) {
-              const node = new Konva.Image({
-                image: baseImg,
-                x: 0,
-                y: 0,
-                width: level.canvasWidth,
-                height: level.canvasHeight,
-                listening: false,
-              });
-              baseLayer.add(node);
-              baseImageNodeRef.current = node;
-            } else {
-              baseImageNodeRef.current.image(baseImg);
-              baseImageNodeRef.current.width(level.canvasWidth);
-              baseImageNodeRef.current.height(level.canvasHeight);
-            }
-            baseLayer.batchDraw();
-          }
+        if (signal.aborted || tier0Result.aborted) return;
 
-          loadedImagesRef.current.clear();
-          for (const [id, img] of stickerEntries) {
-            loadedImagesRef.current.set(id, img);
-          }
+        failedAssetsRef.current = tier0Result.failed;
+        setAssetsVersion((v) => v + 1);
 
-          setAssetsVersion((v) => v + 1);
+        if (hasInitialFitRef.current !== level.id) {
+          hasInitialFitRef.current = level.id;
+          applyInitialOrResetViewport(false, true);
+        }
 
-          if (hasInitialFitRef.current !== level.id) {
-            hasInitialFitRef.current = level.id;
-            applyInitialOrResetViewport(false, true);
-          }
-        } catch (err) {
-          console.error('Failed to load level assets:', err);
+        // Tier 0 完成即刻解除加载遮罩进入游玩
+        latestPropsRef.current.onAssetLoadProgress?.({
+          loading: false,
+          loaded: tier0Result.loaded.size,
+          total: tier0.length,
+          failedCount: tier0Result.failed.length,
+          retrying: false,
+        });
+
+        // 后台静默预热 Tier 1（剩余阶段贴纸 + 选关缩略图），贴纸完成即提前缓存剪影
+        if (tier1.length > 0 && !signal.aborted) {
+          void loadAssetBatch(tier1, {
+            concurrency: TIER1_CONCURRENCY,
+            signal,
+            onItemSuccess: (item, img) => {
+              if (signal.aborted) return;
+              applyLoadedAsset(item, img, item.kind === 'sticker');
+              if (item.kind === 'sticker') {
+                setAssetsVersion((v) => v + 1);
+              }
+            },
+          });
         }
       }
 
       void loadLevelAssets();
       return () => {
-        cancelled = true;
+        controller.abort();
+        if (assetAbortRef.current === controller) {
+          assetAbortRef.current = null;
+        }
       };
     }, [
       level.id,
@@ -1410,7 +1561,9 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       level.canvasWidth,
       level.canvasHeight,
       level.stickers.length,
+      mode,
       applyInitialOrResetViewport,
+      applyLoadedAsset,
     ]);
 
     // 3. 增量节点 Diff：按贴纸 ID 更新 Konva.Image 属性、混排 zIndex、落位弹跳、编辑态透明像素命中缓存

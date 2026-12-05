@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/validate-levels.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:unit": "vitest run src",
     "test:e2e": "playwright test",
+    "validate:levels": "node scripts/validate-levels.mjs",
     "assets:build": "node scripts/build-stickers.mjs"
   },
   "dependencies": {
