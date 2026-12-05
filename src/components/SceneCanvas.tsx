@@ -60,6 +60,8 @@ export interface SceneCanvasHandle {
     pointerType: string
   ) => DropStickerResult;
   focusHint: (stickerId: string) => void;
+  playTimelapse: (orderedPlacedIds: string[], onComplete?: () => void) => void;
+  stopTimelapse: () => void;
 }
 
 export interface SceneCanvasProps {
@@ -70,6 +72,7 @@ export interface SceneCanvasProps {
   placedIdSet: Set<string>;
   activeStickers: StickerDef[];
   selectedStickerId?: string | null;
+  editorStageFilter?: number | 'all';
   onSelectSticker?: (stickerId: string | null) => void;
   onMoveSticker?: (stickerId: string, targetX: number, targetY: number) => void;
 }
@@ -106,6 +109,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       placedIdSet,
       activeStickers,
       selectedStickerId,
+      editorStageFilter = 'all',
       onSelectSticker,
       onMoveSticker,
     },
@@ -116,6 +120,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
     const baseLayerRef = useRef<Konva.Layer | null>(null);
     const stickersLayerRef = useRef<Konva.Layer | null>(null);
     const fxLayerRef = useRef<Konva.Layer | null>(null);
+    const editorOverlayGroupRef = useRef<Konva.Group | null>(null);
     const baseImageNodeRef = useRef<Konva.Image | null>(null);
 
     // 增量节点映射表：按贴纸 ID 复用 Konva.Image，严禁 layer.destroyChildren()
@@ -124,6 +129,12 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
     const nodeTweensRef = useRef<Map<string, Konva.Tween>>(new Map());
     const particleCleanupsRef = useRef<Set<() => void>>(new Set());
     const shakeRafsRef = useRef<Map<string, number>>(new Map());
+    const cachedHitKeysRef = useRef<Map<string, string>>(new Map());
+
+    // 延时回放状态与定时器集合
+    const isTimelapsingRef = useRef(false);
+    const timelapseTimersRef = useRef<number[]>([]);
+    const timelapseTweensRef = useRef<Set<Konva.Tween>>(new Set());
 
     const tweenRef = useRef<Konva.Tween | null>(null);
     const viewportBoundsRef = useRef({ minScale: 0.2, maxScale: 2.5 });
@@ -161,6 +172,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       placedIdSet,
       activeStickers,
       selectedStickerId,
+      editorStageFilter,
       onSelectSticker,
       onMoveSticker,
     });
@@ -172,6 +184,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       placedIdSet,
       activeStickers,
       selectedStickerId,
+      editorStageFilter,
       onSelectSticker,
       onMoveSticker,
     };
@@ -798,6 +811,198 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       }
     }, [applySnapReadyVisual, cancelEdgePan]);
 
+    const emitSnapParticles = useCallback(
+      (worldX: number, worldY: number, count = 10) => {
+        const fxLayer = fxLayerRef.current;
+        if (!fxLayer) return;
+        const reduced = prefersReducedMotion();
+        const e2e = latestPropsRef.current.isE2E;
+        if (reduced || count <= 0) return;
+
+        let finished = false;
+        let cleanupFn: (() => void) | null = null;
+        cleanupFn = spawnSnapParticles(fxLayer, worldX, worldY, {
+          reducedMotion: reduced,
+          isE2E: e2e,
+          count,
+          onAllFinished: () => {
+            finished = true;
+            if (cleanupFn) {
+              particleCleanupsRef.current.delete(cleanupFn);
+            }
+          },
+        });
+        if (!finished && cleanupFn) {
+          particleCleanupsRef.current.add(cleanupFn);
+        }
+      },
+      []
+    );
+
+    const stopTimelapse = useCallback(() => {
+      for (const timerId of timelapseTimersRef.current) {
+        window.clearTimeout(timerId);
+      }
+      timelapseTimersRef.current = [];
+
+      for (const tlTween of timelapseTweensRef.current) {
+        try {
+          tlTween.destroy();
+        } catch {
+          // 忽略已销毁补间
+        }
+      }
+      timelapseTweensRef.current.clear();
+
+      const wasRunning = isTimelapsingRef.current;
+      isTimelapsingRef.current = false;
+
+      if (wasRunning) {
+        const { level: curLevel } = latestPropsRef.current;
+        for (const s of curLevel.stickers) {
+          restoreStickerVisual(s.id);
+        }
+        syncStickerLayerZOrder();
+      }
+    }, [restoreStickerVisual, syncStickerLayerZOrder]);
+
+    const playTimelapse = useCallback(
+      (orderedPlacedIds: string[], onComplete?: () => void) => {
+        stopTimelapse();
+        stopHintAnimation();
+
+        const stickersLayer = stickersLayerRef.current;
+        if (!stickersLayer) {
+          onComplete?.();
+          return;
+        }
+
+        const { level: curLevel, isE2E: e2e } = latestPropsRef.current;
+        const stickerById = new Map(curLevel.stickers.map((s) => [s.id, s]));
+        const validIds = orderedPlacedIds.filter(
+          (id) => stickerById.has(id) && stickerNodesRef.current.has(id)
+        );
+        if (validIds.length === 0) {
+          onComplete?.();
+          return;
+        }
+
+        // 开始回放时同步置 true，保证 E2E 可稳定观察到 true -> false
+        isTimelapsingRef.current = true;
+        applyInitialOrResetViewport(true, false);
+
+        // 先隐藏全部贴纸节点，随后按真实粘贴顺序依次显现（zIndex 保持不变防穿帮）
+        for (const id of validIds) {
+          const node = stickerNodesRef.current.get(id);
+          if (node) {
+            node.visible(false);
+          }
+        }
+        syncStickerLayerZOrder();
+
+        const stepMs = e2e ? 20 : 130;
+        const reduced = prefersReducedMotion();
+        const timers: number[] = [];
+
+        validIds.forEach((id, idx) => {
+          const timerId = window.setTimeout(() => {
+            if (!isTimelapsingRef.current) return;
+            const node = stickerNodesRef.current.get(id);
+            const sticker = stickerById.get(id);
+            const rawImage = loadedImagesRef.current.get(id);
+            if (!node || !sticker || !rawImage) return;
+
+            const baseScale = sticker.scale ?? 1;
+            const flipSign = sticker.flipX ? -1 : 1;
+            const scaleX = baseScale * flipSign;
+            const srcW = rawImage.naturalWidth || rawImage.width;
+            const srcH = rawImage.naturalHeight || rawImage.height;
+
+            node.setAttrs({
+              image: rawImage,
+              x: sticker.targetX,
+              y: sticker.targetY,
+              offsetX: srcW / 2,
+              offsetY: srcH / 2,
+              visible: true,
+            });
+
+            if (reduced) {
+              node.setAttrs({
+                scaleX,
+                scaleY: baseScale,
+                opacity: e2e ? 1 : 0,
+              });
+              if (!e2e) {
+                const fadeTween = new Konva.Tween({
+                  node,
+                  duration: 0.16,
+                  easing: Konva.Easings.EaseOut,
+                  opacity: 1,
+                  onFinish: () => {
+                    fadeTween.destroy();
+                    timelapseTweensRef.current.delete(fadeTween);
+                  },
+                });
+                timelapseTweensRef.current.add(fadeTween);
+                fadeTween.play();
+              }
+            } else if (!e2e) {
+              node.setAttrs({
+                scaleX: scaleX * 1.12,
+                scaleY: baseScale * 1.12,
+                opacity: 1,
+              });
+              const popTween = new Konva.Tween({
+                node,
+                duration: 0.24,
+                easing: Konva.Easings.EaseOut,
+                scaleX,
+                scaleY: baseScale,
+                onFinish: () => {
+                  popTween.destroy();
+                  timelapseTweensRef.current.delete(popTween);
+                },
+              });
+              timelapseTweensRef.current.add(popTween);
+              popTween.play();
+              emitSnapParticles(sticker.targetX, sticker.targetY, 4);
+            } else {
+              node.setAttrs({
+                scaleX,
+                scaleY: baseScale,
+                opacity: 1,
+              });
+              emitSnapParticles(sticker.targetX, sticker.targetY, 4);
+            }
+
+            stickersLayer.batchDraw();
+          }, (idx + 1) * stepMs);
+
+          timers.push(timerId);
+        });
+
+        const finishTimerId = window.setTimeout(
+          () => {
+            timelapseTimersRef.current = [];
+            isTimelapsingRef.current = false;
+            syncStickerLayerZOrder();
+            onComplete?.();
+          },
+          (validIds.length + 1) * stepMs + (e2e ? 20 : 180)
+        );
+        timers.push(finishTimerId);
+        timelapseTimersRef.current = timers;
+      },
+      [
+        applyInitialOrResetViewport,
+        emitSnapParticles,
+        stopHintAnimation,
+        stopTimelapse,
+        syncStickerLayerZOrder,
+      ]
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -867,6 +1072,8 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
           return { hit: false, nearWrongStickerId: null };
         },
         focusHint,
+        playTimelapse,
+        stopTimelapse,
       }),
       [
         applyInitialOrResetViewport,
@@ -874,7 +1081,9 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         endStickerDrag,
         focusHint,
         getViewportTransform,
+        playTimelapse,
         shakeStickerNode,
+        stopTimelapse,
         updateStickerDrag,
       ]
     );
@@ -894,6 +1103,8 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       const baseLayer = new Konva.Layer({ listening: false });
       const stickersLayer = new Konva.Layer();
       const fxLayer = new Konva.Layer({ listening: false });
+      const editorOverlayGroup = new Konva.Group({ listening: false });
+      fxLayer.add(editorOverlayGroup);
       stage.add(baseLayer);
       stage.add(stickersLayer);
       stage.add(fxLayer);
@@ -902,6 +1113,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       baseLayerRef.current = baseLayer;
       stickersLayerRef.current = stickersLayer;
       fxLayerRef.current = fxLayer;
+      editorOverlayGroupRef.current = editorOverlayGroup;
 
       // 滚轮以指针为中心缩放
       const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
@@ -1085,9 +1297,10 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         container.removeEventListener('touchcancel', handleTouchEnd);
         resizeObserver.disconnect();
 
-        // 卸载时彻底取消边缘滚屏 rAF、晃动 rAF、提示脉冲、粒子与补间
+        // 卸载时彻底取消边缘滚屏 rAF、晃动 rAF、提示脉冲、延时回放、粒子与补间
         cancelEdgePan();
         stopHintAnimation();
+        stopTimelapse();
         for (const rafId of shakeRafsRef.current.values()) {
           cancelAnimationFrame(rafId);
         }
@@ -1116,8 +1329,10 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         activeDragInfoRef.current = null;
         snapReadyStickerIdRef.current = null;
 
+        cachedHitKeysRef.current.clear();
         stickerNodesRef.current.clear();
         baseImageNodeRef.current = null;
+        editorOverlayGroupRef.current = null;
         stage.destroy();
         stageRef.current = null;
         baseLayerRef.current = null;
@@ -1129,6 +1344,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       cancelEdgePan,
       clampStagePosition,
       stopHintAnimation,
+      stopTimelapse,
     ]);
 
     // 2. 加载底图与贴纸图片资源
@@ -1197,10 +1413,19 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       applyInitialOrResetViewport,
     ]);
 
-    // 3. 增量节点 Diff：按贴纸 ID 更新 Konva.Image 属性、混排 zIndex、落位弹跳与星光粒子
+    // 3. 增量节点 Diff：按贴纸 ID 更新 Konva.Image 属性、混排 zIndex、落位弹跳、编辑态透明像素命中缓存
     useEffect(() => {
       const stickersLayer = stickersLayerRef.current;
       if (!stickersLayer) return;
+
+      // 切关或重玩时若正在延时回放则安全中止
+      if (
+        isTimelapsingRef.current &&
+        (prevPlacedRef.current.levelId !== level.id ||
+          placedIdSet.size < prevPlacedRef.current.ids.size)
+      ) {
+        stopTimelapse();
+      }
 
       const activeIdSet = new Set(activeStickers.map((s) => s.id));
       const nodesMap = stickerNodesRef.current;
@@ -1211,6 +1436,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         if (!validIds.has(id)) {
           node.destroy();
           nodesMap.delete(id);
+          cachedHitKeysRef.current.delete(id);
         }
       }
 
@@ -1234,6 +1460,11 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         placedIdSet.has(hintStateRef.current.stickerId)
       ) {
         stopHintAnimation();
+      }
+
+      // 延时回放期间由回放定时器控制可见性，避免 React 重渲染覆盖
+      if (isTimelapsingRef.current) {
+        return;
       }
 
       // 将全部可见节点按 zIndex 统一排序（已贴贴纸与当前剪影混排）
@@ -1317,24 +1548,32 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         const flipSign = sticker.flipX ? -1 : 1;
         const scaleX = baseScale * flipSign;
 
+        const isStageDimmed =
+          mode === 'editor' &&
+          editorStageFilter !== 'all' &&
+          sticker.stage !== editorStageFilter;
+
+        const editorOpacity = isStageDimmed
+          ? 0.25
+          : selectedStickerId && selectedStickerId !== sticker.id
+            ? 0.72
+            : 1;
+
         const hasActiveBounce = nodeTweensRef.current.has(sticker.id);
 
         if (!isHintingThis) {
           node.setAttrs({
             image: imageSource,
+            width: sourceW,
+            height: sourceH,
             x: sticker.targetX,
             y: sticker.targetY,
             offsetX: sourceW / 2,
             offsetY: sourceH / 2,
             visible: isVisible,
-            listening: mode === 'editor',
-            draggable: mode === 'editor',
-            opacity:
-              mode === 'editor' &&
-              selectedStickerId &&
-              selectedStickerId !== sticker.id
-                ? 0.72
-                : 1,
+            listening: mode === 'editor' && !isStageDimmed,
+            draggable: mode === 'editor' && !isStageDimmed,
+            opacity: mode === 'editor' ? editorOpacity : 1,
           });
 
           if (!hasActiveBounce) {
@@ -1345,10 +1584,26 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
           }
 
           node.zIndex(layerOrderIndex);
+
+          // 仅编辑态对贴纸节点启用透明像素精准命中缓存；scale/flipX/图片变化时必须重建
+          if (mode === 'editor') {
+            const hitKey = `${sticker.image}|${baseScale}|${Boolean(sticker.flipX)}|${sourceW}x${sourceH}`;
+            if (cachedHitKeysRef.current.get(sticker.id) !== hitKey) {
+              node.clearCache();
+              if (sourceW > 0 && sourceH > 0) {
+                node.cache();
+                node.drawHitFromCache();
+              }
+              cachedHitKeysRef.current.set(sticker.id, hitKey);
+            }
+          } else if (cachedHitKeysRef.current.has(sticker.id)) {
+            node.clearCache();
+            cachedHitKeysRef.current.delete(sticker.id);
+          }
         }
         layerOrderIndex += 1;
 
-        // 新落位贴纸：弹性回弹补间 + fxLayer 星光粒子
+        // 新落位贴纸：弹性回弹补间 + fxLayer 星光粒子（结束后自动从 particleCleanupsRef 删除）
         if (mode === 'play' && newlyPlacedIds.has(sticker.id)) {
           const prevTween = nodeTweensRef.current.get(sticker.id);
           if (prevTween) {
@@ -1376,16 +1631,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
             bounceTween.play();
           }
 
-          const fxLayer = fxLayerRef.current;
-          if (fxLayer) {
-            const cleanup = spawnSnapParticles(
-              fxLayer,
-              sticker.targetX,
-              sticker.targetY,
-              { reducedMotion: reduced, isE2E }
-            );
-            particleCleanupsRef.current.add(cleanup);
-          }
+          emitSnapParticles(sticker.targetX, sticker.targetY, 10);
         }
       }
 
@@ -1403,9 +1649,61 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       placedIdSet,
       activeStickers,
       selectedStickerId,
+      editorStageFilter,
       assetsVersion,
+      emitSnapParticles,
       stopHintAnimation,
+      stopTimelapse,
     ]);
+
+    // 3.5 编辑态 fxLayer 辅助线：选中贴纸的蓝虚线吸附圈与前置依赖半透明箭头
+    useEffect(() => {
+      const overlayGroup = editorOverlayGroupRef.current;
+      const fxLayer = fxLayerRef.current;
+      if (!overlayGroup || !fxLayer) return;
+
+      overlayGroup.destroyChildren();
+
+      if (mode === 'editor' && selectedStickerId) {
+        const selected = level.stickers.find((s) => s.id === selectedStickerId);
+        if (selected) {
+          const snapCircle = new Konva.Circle({
+            x: selected.targetX,
+            y: selected.targetY,
+            radius: Math.max(4, selected.snapRadius),
+            stroke: '#2563eb',
+            strokeWidth: 2,
+            dash: [8, 6],
+            fill: 'rgba(37, 99, 235, 0.06)',
+            listening: false,
+          });
+          overlayGroup.add(snapCircle);
+
+          for (const depId of selected.dependsOn) {
+            const dep = level.stickers.find((s) => s.id === depId);
+            if (!dep) continue;
+            const arrow = new Konva.Arrow({
+              points: [
+                dep.targetX,
+                dep.targetY,
+                selected.targetX,
+                selected.targetY,
+              ],
+              pointerLength: 12,
+              pointerWidth: 10,
+              fill: 'rgba(217, 119, 87, 0.72)',
+              stroke: 'rgba(217, 119, 87, 0.72)',
+              strokeWidth: 3,
+              dash: [6, 4],
+              listening: false,
+            });
+            overlayGroup.add(arrow);
+          }
+        }
+      }
+
+      fxLayer.batchDraw();
+    }, [level.stickers, mode, selectedStickerId]);
 
     // 4. 仅在 ?e2e=1 时挂载只读测试桥 window.__STICKER_TEST__
     useEffect(() => {
@@ -1441,7 +1739,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
             renderedHeight,
           };
         },
-        isTimelapsing: () => false,
+        isTimelapsing: () => isTimelapsingRef.current,
         getStageTransform: () => {
           const stage = stageRef.current;
           if (!stage) return null;

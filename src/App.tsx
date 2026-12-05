@@ -1,12 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, RotateCcw, Search, Volume2, VolumeX } from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Download,
+  Film,
+  Image as ImageIcon,
+  Layers,
+  Maximize2,
+  RotateCcw,
+  Search,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import type { GameMode } from './types/level.ts';
-import { getMockLevel } from './utils/mockLevel.ts';
 import { worldToScreen } from './utils/geometry.ts';
 import { soundEngine } from './utils/sound.ts';
+import { generatePosterDataUrl } from './utils/poster.ts';
+import { useLevelLoader } from './hooks/useLevelLoader.ts';
 import { useLevelGame } from './hooks/useLevelGame.ts';
 import { SceneCanvas, type SceneCanvasHandle } from './components/SceneCanvas.tsx';
 import { StickerTray } from './components/StickerTray.tsx';
+import { LevelSelector } from './components/LevelSelector.tsx';
+
+const EditorPanel = lazy(() => import('./components/EditorPanel.tsx'));
 
 const HINT_COOLDOWN_SECONDS = 5;
 const FIRST_STEP_GUIDE_MS = 3000;
@@ -42,9 +66,16 @@ function prefersReducedMotion(): boolean {
 }
 
 export function App() {
-  const { mode, isE2E } = useMemo(() => parseUrlFlags(), []);
-  // Phase 2 使用零美术依赖 4 贴纸占位测试关（支持 ?level=__mock__ 与默认进入）
-  const initialLevel = useMemo(() => getMockLevel(), []);
+  const { mode, isE2E, levelParam } = useMemo(() => parseUrlFlags(), []);
+
+  const {
+    level: loadedLevel,
+    rawLevel,
+    manifest,
+    isLoading,
+    usingMockFallback,
+    selectLevel,
+  } = useLevelLoader(levelParam);
 
   const {
     level,
@@ -60,12 +91,20 @@ export function App() {
     resetProgress,
     updateGlobalSettings,
     updateSticker,
-  } = useLevelGame(initialLevel, mode);
+  } = useLevelGame(loadedLevel, mode);
 
   const canvasRef = useRef<SceneCanvasHandle | null>(null);
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(
     null
   );
+  const [editorStageFilter, setEditorStageFilter] = useState<number | 'all'>(
+    'all'
+  );
+  const [isLevelSelectorOpen, setIsLevelSelectorOpen] = useState(false);
+  const [isTimelapsing, setIsTimelapsing] = useState(false);
+  const [posterDataUrl, setPosterDataUrl] = useState<string | null>(null);
+  const [isGeneratingPoster, setIsGeneratingPoster] = useState(false);
+
   const [hintCooldown, setHintCooldown] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [firstStepGuide, setFirstStepGuide] =
@@ -76,6 +115,15 @@ export function App() {
   const guideStartTimerRef = useRef<number | null>(null);
   const guideEndTimerRef = useRef<number | null>(null);
   const hasGuidedSessionRef = useRef(false);
+
+  // 切关时重置局部 UI 状态
+  useEffect(() => {
+    setSelectedStickerId(null);
+    setEditorStageFilter('all');
+    setPosterDataUrl(null);
+    setIsTimelapsing(false);
+    canvasRef.current?.stopTimelapse();
+  }, [level.id]);
 
   // 同步全局静音设置至 Web Audio 音效引擎
   useEffect(() => {
@@ -132,6 +180,7 @@ export function App() {
   // 零文字 3 秒首步引导：placedIds 为空且本会话尚未引导过时展示
   useEffect(() => {
     if (
+      isLoading ||
       mode !== 'play' ||
       isComplete ||
       isE2E ||
@@ -181,7 +230,7 @@ export function App() {
         guideStartTimerRef.current = null;
       }
     };
-  }, [mode, isComplete, isE2E, save.placedIds.length, activeStickers]);
+  }, [isLoading, mode, isComplete, isE2E, save.placedIds.length, activeStickers]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -200,6 +249,20 @@ export function App() {
     updateGlobalSettings({ muted: nextMuted });
   }, [globalSettings.muted, updateGlobalSettings]);
 
+  const handleToggleBlindMode = useCallback(
+    (nextBlindMode: boolean) => {
+      updateGlobalSettings({ blindMode: nextBlindMode });
+    },
+    [updateGlobalSettings]
+  );
+
+  const handleResetProgress = useCallback(() => {
+    canvasRef.current?.stopTimelapse();
+    setIsTimelapsing(false);
+    setPosterDataUrl(null);
+    resetProgress();
+  }, [resetProgress]);
+
   const handleHint = useCallback(() => {
     if (hintCooldown > 0 || activeStickers.length === 0) return;
     dismissFirstStepGuide();
@@ -207,6 +270,52 @@ export function App() {
     canvasRef.current?.focusHint(target.id);
     setHintCooldown(HINT_COOLDOWN_SECONDS);
   }, [activeStickers, dismissFirstStepGuide, hintCooldown]);
+
+  const handleTimelapse = useCallback(() => {
+    if (isTimelapsing) {
+      canvasRef.current?.stopTimelapse();
+      setIsTimelapsing(false);
+      return;
+    }
+    setIsTimelapsing(true);
+    canvasRef.current?.playTimelapse(save.placedIds, () => {
+      setIsTimelapsing(false);
+    });
+  }, [isTimelapsing, save.placedIds]);
+
+  const handleGeneratePoster = useCallback(async () => {
+    if (isGeneratingPoster) return;
+    setIsGeneratingPoster(true);
+    try {
+      const dataUrl = await generatePosterDataUrl({
+        level,
+        elapsedSeconds: save.elapsedSeconds,
+        blindMode: save.blindMode,
+        completedAt: save.completedAt,
+      });
+      setPosterDataUrl(dataUrl);
+    } catch (err) {
+      console.error('Failed to generate poster:', err);
+      showToast('海报生成失败，请稍后重试');
+    } finally {
+      setIsGeneratingPoster(false);
+    }
+  }, [
+    isGeneratingPoster,
+    level,
+    save.blindMode,
+    save.completedAt,
+    save.elapsedSeconds,
+    showToast,
+  ]);
+
+  const handleDownloadPoster = useCallback(() => {
+    if (!posterDataUrl) return;
+    const a = document.createElement('a');
+    a.href = posterDataUrl;
+    a.download = `${level.id}-poster.jpg`;
+    a.click();
+  }, [level.id, posterDataUrl]);
 
   const handleDragStart = useCallback(
     (stickerId: string) => {
@@ -303,11 +412,6 @@ export function App() {
     canvasRef.current?.resetView();
   }, []);
 
-  const selectedSticker = useMemo(
-    () => level.stickers.find((s) => s.id === selectedStickerId) ?? null,
-    [level.stickers, selectedStickerId]
-  );
-
   return (
     <div className="app-shell">
       <SceneCanvas
@@ -319,19 +423,39 @@ export function App() {
         placedIdSet={placedIdSet}
         activeStickers={activeStickers}
         selectedStickerId={selectedStickerId}
+        editorStageFilter={editorStageFilter}
         onSelectSticker={setSelectedStickerId}
         onMoveSticker={handleMoveSticker}
       />
 
+      {isLoading && (
+        <div className="loading-overlay" data-testid="loading-overlay">
+          <div className="loading-card">正在加载关卡素材…</div>
+        </div>
+      )}
+
       <header className="top-hud">
         <div className="hud-group">
+          <button
+            type="button"
+            className="icon-btn"
+            data-testid="btn-levels"
+            aria-label="选择关卡"
+            title="选择关卡"
+            onClick={() => setIsLevelSelectorOpen(true)}
+          >
+            <Layers size={17} />
+          </button>
           <span className="level-title">{level.name}</span>
           {mode === 'editor' ? (
             <span className="mode-pill">编辑校准模式</span>
           ) : (
-            <span className="stage-pill">
-              阶段 {currentStage} / {maxStage}
-            </span>
+            <>
+              <span className="stage-pill">
+                阶段 {currentStage} / {maxStage}
+              </span>
+              {save.blindMode && <span className="blind-pill">盲拼</span>}
+            </>
           )}
         </div>
 
@@ -389,7 +513,7 @@ export function App() {
             data-testid="btn-reset"
             aria-label="重新开始"
             title="重新开始"
-            onClick={resetProgress}
+            onClick={handleResetProgress}
           >
             <RotateCcw size={18} />
           </button>
@@ -439,17 +563,23 @@ export function App() {
       )}
 
       {mode === 'editor' && (
-        <aside className="editor-bar" data-testid="editor-panel">
-          {selectedSticker ? (
-            <span>
-              已选中 <strong>{selectedSticker.name}</strong> (
-              {selectedSticker.id}) · X: {selectedSticker.targetX} · Y:{' '}
-              {selectedSticker.targetY} · zIndex: {selectedSticker.zIndex}
-            </span>
-          ) : (
-            <span>拖拽画布中的贴纸可校准坐标</span>
-          )}
-        </aside>
+        <Suspense
+          fallback={
+            <aside className="editor-panel" data-testid="editor-panel">
+              正在加载编辑器面板…
+            </aside>
+          }
+        >
+          <EditorPanel
+            level={level}
+            rawLevel={rawLevel}
+            selectedStickerId={selectedStickerId}
+            stageFilter={editorStageFilter}
+            onStageFilterChange={setEditorStageFilter}
+            onSelectSticker={setSelectedStickerId}
+            onUpdateSticker={updateSticker}
+          />
+        </Suspense>
       )}
 
       {mode === 'play' && !isComplete && (
@@ -474,16 +604,94 @@ export function App() {
           <div className="complete-meta">
             共还原 {level.stickers.length} 张贴纸 · 用时{' '}
             {formatElapsed(save.elapsedSeconds)}
+            {save.blindMode ? ' · 盲拼模式' : ''}
           </div>
-          <button
-            type="button"
-            className="primary-btn"
-            onClick={resetProgress}
-          >
-            再玩一次
-          </button>
+          <div className="complete-actions">
+            <button
+              type="button"
+              className="secondary-btn"
+              data-testid="btn-timelapse"
+              onClick={handleTimelapse}
+            >
+              {isTimelapsing ? <Square size={15} /> : <Film size={15} />}
+              <span>{isTimelapsing ? '停止回放' : '延时回放'}</span>
+            </button>
+            <button
+              type="button"
+              className="secondary-btn"
+              data-testid="btn-poster"
+              disabled={isGeneratingPoster}
+              onClick={() => void handleGeneratePoster()}
+            >
+              <ImageIcon size={15} />
+              <span>{isGeneratingPoster ? '生成中…' : '纪念海报'}</span>
+            </button>
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={handleResetProgress}
+            >
+              再玩一次
+            </button>
+          </div>
         </div>
       )}
+
+      {posterDataUrl && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="纪念海报预览"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPosterDataUrl(null);
+          }}
+        >
+          <div className="poster-modal">
+            <div className="poster-modal-header">
+              <h3>纪念明信片</h3>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="关闭海报预览"
+                onClick={() => setPosterDataUrl(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <img
+              src={posterDataUrl}
+              alt={`${level.name} 纪念海报`}
+              className="poster-preview-img"
+              data-testid="poster-preview"
+            />
+            <div className="poster-modal-footer">
+              <span className="poster-save-tip">
+                长按图片可保存（适配微信/iOS）
+              </span>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={handleDownloadPoster}
+              >
+                <Download size={15} />
+                <span>下载海报</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <LevelSelector
+        open={isLevelSelectorOpen}
+        manifest={manifest}
+        currentLevel={level}
+        usingMockFallback={usingMockFallback}
+        globalSettings={globalSettings}
+        onSelectLevel={selectLevel}
+        onToggleBlindMode={handleToggleBlindMode}
+        onClose={() => setIsLevelSelectorOpen(false)}
+      />
     </div>
   );
 }

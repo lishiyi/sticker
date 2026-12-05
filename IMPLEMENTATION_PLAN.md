@@ -2,7 +2,7 @@
 
 > **定位**：纯前端无后端 Web 轮廓还原造景贴纸游戏，托管于 GitHub Pages。玩家通过从底部托盘拖出分层贴纸并磁吸还原至等距场景底图，按阶段解锁空间遮挡层次，通关后支持延时回放与纪念海报保存。
 > **读者**：本计划面向 AI 编程助手（agy / 云端编码 Agent）直接执行，请严格遵循第 0 节的执行护栏逐阶段落地。
-> **当前进度**：Phase 1 已完成并通过 PR #1 合并至 `main`；当前待执行 **Phase 2**（含 §5.0 的 3 项 Phase 1 审查遗留修正）。
+> **当前进度**：Phase 1（PR #1）、Phase 2（PR #2）已合并至 `main`；**Phase 3**（§6 全部交付项及粒子清理/延时回放防呆加固）已在 `feat/phase-3` 落地，待合并后进入 Phase 4。
 
 ---
 
@@ -477,7 +477,7 @@ export function computeFitViewport(
 ### 6.3 通关仪式：延时回放与 JPEG 纪念海报
 
 1. **延时回放（`SceneCanvasHandle.playTimelapse` / `stopTimelapse`）**：
-   * 镜头平滑复位至 `fitScale` 居中全览；隐藏全部已贴节点后，按 `placedIds` 真实粘贴顺序依次显现（渲染层级仍严格遵守 `zIndex` 防穿帮），每步间隔 `130ms`（`?e2e=1` 下 `20ms`），触发轻弹跳与少量粒子（`prefers-reduced-motion` 下改为淡入）。
+   * 镜头平滑复位至 `fitScale` 居中全览；隐藏全部已贴节点后，按 `placedIds` 真实粘贴顺序依次显现（渲染层级仍严格遵守 `zIndex` 防穿帮），每步间隔 `130ms`（`?e2e=1` 下 `20ms`，且开始回放时同步将 `isTimelapsing` 置为 `true`），触发轻弹跳与少量粒子（`spawnSnapParticles` 支持 `count` 默认 10 / 回放传 4 与 `onAllFinished` 自动回收 `particleCleanupsRef`；`prefers-reduced-motion` 下改为淡入）。
    * 全部定时器存入 ref，支持随时安全中断并恢复完整成品图。
 2. **离线全分辨率 JPEG 海报（`src/utils/poster.ts`）**：
    * **防黑角铁律**：离屏 Canvas 第一步先用明信片纸张底色 `#fffdf8` 填满整张画布（JPEG 无 Alpha 通道，避免圆角裁切外变黑），再绘制圆角裁切底图与按 `zIndex` 排序的全量贴纸（完整应用 `scale` 与 `flipX`），底部绘制关卡名、贴纸数、用时、模式徽章（普通/盲拼）与完成日期。

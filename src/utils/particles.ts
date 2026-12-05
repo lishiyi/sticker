@@ -8,16 +8,19 @@ const PARTICLE_COLORS = [
   '#FDE68A',
 ];
 
-const PARTICLE_COUNT = 10;
+const DEFAULT_PARTICLE_COUNT = 10;
 
 export interface SnapParticleOptions {
   reducedMotion?: boolean;
   isE2E?: boolean;
+  count?: number;
+  onAllFinished?: () => void;
 }
 
 /**
- * 在独立的 fxLayer（listening: false）上发射 10 颗星光/圆点粒子，
- * 补间结束后自动 destroy 节点与补间，并返回即时清理函数供组件卸载时调用。
+ * 在独立的 fxLayer（listening: false）上发射星光/圆点粒子，
+ * 补间结束后自动 destroy 节点与补间，并在全部粒子结束后触发 onAllFinished，
+ * 同时返回即时清理函数供组件卸载时调用。
  */
 export function spawnSnapParticles(
   fxLayer: Konva.Layer,
@@ -25,7 +28,9 @@ export function spawnSnapParticles(
   worldY: number,
   options: SnapParticleOptions = {}
 ): () => void {
-  if (options.reducedMotion) {
+  const particleCount = options.count ?? DEFAULT_PARTICLE_COUNT;
+  if (options.reducedMotion || particleCount <= 0) {
+    options.onAllFinished?.();
     return () => {};
   }
 
@@ -33,10 +38,11 @@ export function spawnSnapParticles(
   const shapes: Konva.Shape[] = [];
   const tweens: Konva.Tween[] = [];
   let cleanedUp = false;
+  let remaining = particleCount;
 
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
+  for (let i = 0; i < particleCount; i++) {
     const angle =
-      (Math.PI * 2 * i) / PARTICLE_COUNT + (Math.random() - 0.5) * 0.35;
+      (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.35;
     const distance = 42 + Math.random() * 48;
     const color = PARTICLE_COLORS[i % PARTICLE_COLORS.length];
     const isStar = i % 2 === 0;
@@ -86,6 +92,11 @@ export function spawnSnapParticles(
         tween.destroy();
         shape.destroy();
         fxLayer.batchDraw();
+        remaining -= 1;
+        if (remaining === 0 && !cleanedUp) {
+          cleanedUp = true;
+          options.onAllFinished?.();
+        }
       },
     });
     tweens.push(tween);
