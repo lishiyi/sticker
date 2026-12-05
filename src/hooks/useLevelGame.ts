@@ -48,6 +48,7 @@ export interface UseLevelGameResult {
   resetProgress: () => void;
   updateGlobalSettings: (patch: Partial<GlobalSettings>) => void;
   updateSticker: (stickerId: string, patch: Partial<StickerDef>) => void;
+  replaceStickers: (nextStickers: StickerDef[]) => void;
 }
 
 export function useLevelGame(
@@ -263,6 +264,13 @@ export function useLevelGame(
     []
   );
 
+  const replaceStickers = useCallback((nextStickers: StickerDef[]) => {
+    setLevel((prev) => ({
+      ...prev,
+      stickers: nextStickers,
+    }));
+  }, []);
+
   return {
     level,
     save,
@@ -277,5 +285,6 @@ export function useLevelGame(
     resetProgress,
     updateGlobalSettings,
     updateSticker,
+    replaceStickers,
   };
 }

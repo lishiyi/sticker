@@ -95,6 +95,7 @@ export function App() {
     resetProgress,
     updateGlobalSettings,
     updateSticker,
+    replaceStickers,
   } = useLevelGame(loadedLevel, mode);
 
   const canvasRef = useRef<SceneCanvasHandle | null>(null);
@@ -659,6 +660,7 @@ export function App() {
             onStageFilterChange={setEditorStageFilter}
             onSelectSticker={setSelectedStickerId}
             onUpdateSticker={updateSticker}
+            onReplaceStickers={replaceStickers}
           />
         </Suspense>
       )}

@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, Download } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  Check,
+  Copy,
+  Download,
+} from 'lucide-react';
 import type { LevelConfig, StickerDef } from '../types/level.ts';
+import {
+  compareStickerRenderOrder,
+  reorderStickerLayer,
+  type LayerReorderAction,
+} from '../utils/layerOrder.ts';
 import { validateLevelGraph } from '../utils/levelValidator.ts';
 
 export interface EditorPanelProps {
@@ -11,6 +25,7 @@ export interface EditorPanelProps {
   onStageFilterChange: (stage: number | 'all') => void;
   onSelectSticker: (stickerId: string | null) => void;
   onUpdateSticker: (stickerId: string, patch: Partial<StickerDef>) => void;
+  onReplaceStickers: (nextStickers: StickerDef[]) => void;
 }
 
 function clampScale(val: number): number {
@@ -46,6 +61,7 @@ export function EditorPanel({
   onStageFilterChange,
   onSelectSticker,
   onUpdateSticker,
+  onReplaceStickers,
 }: EditorPanelProps) {
   const [copied, setCopied] = useState(false);
 
@@ -68,11 +84,61 @@ export function EditorPanel({
 
   const validation = useMemo(() => validateLevelGraph(level), [level]);
 
-  // 键盘方向键 1px / Shift+方向键 10px 像素微调（输入框聚焦时屏蔽）
+  const visibleStickers = useMemo(() => {
+    return level.stickers
+      .filter((s) => stageFilter === 'all' || s.stage === stageFilter)
+      .sort(compareStickerRenderOrder);
+  }, [level.stickers, stageFilter]);
+
+  const visibleStickerIds = useMemo(
+    () => new Set(visibleStickers.map((s) => s.id)),
+    [visibleStickers]
+  );
+
+  const layerListStickers = useMemo(
+    () => [...visibleStickers].reverse(),
+    [visibleStickers]
+  );
+
+  const selectedVisibleIndex = useMemo(() => {
+    if (!selectedStickerId) return -1;
+    return visibleStickers.findIndex((s) => s.id === selectedStickerId);
+  }, [visibleStickers, selectedStickerId]);
+
+  const isAtTop =
+    selectedVisibleIndex === -1 ||
+    selectedVisibleIndex >= visibleStickers.length - 1;
+  const isAtBottom = selectedVisibleIndex <= 0;
+
+  const handleReorderLayer = useCallback(
+    (action: LayerReorderAction) => {
+      if (!selectedSticker) return;
+      const nextStickers = reorderStickerLayer(
+        level.stickers,
+        selectedSticker.id,
+        action,
+        stageFilter === 'all' ? undefined : visibleStickerIds
+      );
+      if (nextStickers !== level.stickers) {
+        onReplaceStickers(nextStickers);
+      }
+    },
+    [
+      level.stickers,
+      onReplaceStickers,
+      selectedSticker,
+      stageFilter,
+      visibleStickerIds,
+    ]
+  );
+
+  // 键盘微调（方向键 1px / Shift+方向键 10px）与图层快捷调整（[ / ] / Shift+[ / Shift+]），输入框聚焦时屏蔽
   useEffect(() => {
     if (!selectedSticker) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
       const active = document.activeElement as HTMLElement | null;
       if (
         active &&
@@ -81,6 +147,27 @@ export function EditorPanel({
           active.tagName === 'SELECT' ||
           active.isContentEditable)
       ) {
+        return;
+      }
+
+      if (e.key === '}' || (e.code === 'BracketRight' && e.shiftKey)) {
+        e.preventDefault();
+        handleReorderLayer('top');
+        return;
+      }
+      if (e.key === '{' || (e.code === 'BracketLeft' && e.shiftKey)) {
+        e.preventDefault();
+        handleReorderLayer('bottom');
+        return;
+      }
+      if (e.key === ']' || (e.code === 'BracketRight' && !e.shiftKey)) {
+        e.preventDefault();
+        handleReorderLayer('up');
+        return;
+      }
+      if (e.key === '[' || (e.code === 'BracketLeft' && !e.shiftKey)) {
+        e.preventDefault();
+        handleReorderLayer('down');
         return;
       }
 
@@ -102,7 +189,7 @@ export function EditorPanel({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedSticker, onUpdateSticker]);
+  }, [selectedSticker, onUpdateSticker, handleReorderLayer]);
 
   const handleCopyJson = useCallback(async () => {
     const jsonText = buildExportableLevelJson(level, rawLevel);
@@ -143,12 +230,6 @@ export function EditorPanel({
     },
     [selectedSticker, onUpdateSticker]
   );
-
-  const visibleStickers = useMemo(() => {
-    return level.stickers
-      .filter((s) => stageFilter === 'all' || s.stage === stageFilter)
-      .sort((a, b) => a.zIndex - b.zIndex || a.id.localeCompare(b.id));
-  }, [level.stickers, stageFilter]);
 
   const currentScale = selectedSticker?.scale ?? 1;
   const currentBakedScale = selectedSticker?.bakedScale ?? 1;
@@ -218,24 +299,37 @@ export function EditorPanel({
         </div>
       )}
 
-      {/* 贴纸快速选择下拉 */}
+      {/* 图层列表（按渲染顶层 → 底层倒序展示） */}
       <div className="editor-field-row">
-        <label className="editor-label" htmlFor="editor-sticker-select">
-          当前贴纸
-        </label>
-        <select
-          id="editor-sticker-select"
-          className="editor-select"
-          value={selectedStickerId ?? ''}
-          onChange={(e) => onSelectSticker(e.target.value || null)}
+        <div className="editor-layer-list-header">
+          <span className="editor-label">图层列表（顶层 → 底层）</span>
+          <span className="editor-layer-count">{layerListStickers.length}</span>
+        </div>
+        <div
+          className="editor-layer-list"
+          role="listbox"
+          aria-label="图层列表"
+          data-testid="editor-layer-list"
         >
-          <option value="">-- 点击画布贴纸或在此选择 --</option>
-          {visibleStickers.map((s) => (
-            <option key={s.id} value={s.id}>
-              [S{s.stage} · z{s.zIndex}] {s.name} ({s.id})
-            </option>
-          ))}
-        </select>
+          {layerListStickers.map((s) => {
+            const isSelected = s.id === selectedStickerId;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className={`editor-layer-item${isSelected ? ' is-selected' : ''}`}
+                data-testid={`layer-item-${s.id}`}
+                onClick={() => onSelectSticker(s.id)}
+              >
+                <span className="editor-layer-stage">[S{s.stage}]</span>
+                <span className="editor-layer-name">{s.name}</span>
+                <span className="editor-layer-z">z{s.zIndex}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {selectedSticker ? (
@@ -243,6 +337,76 @@ export function EditorPanel({
           <div className="editor-selected-meta">
             <strong>{selectedSticker.name}</strong>
             <code>{selectedSticker.id}</code>
+          </div>
+
+          {/* 图层层级 (zIndex) 与一键重排按钮 */}
+          <div className="editor-layer-section">
+            <label className="editor-num-field editor-layer-input-row">
+              <span>图层层级 (zIndex)</span>
+              <input
+                type="number"
+                name="zIndex"
+                value={selectedSticker.zIndex}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) {
+                    onUpdateSticker(selectedSticker.id, {
+                      zIndex: Math.round(v),
+                    });
+                  }
+                }}
+              />
+            </label>
+            <div className="editor-layer-actions">
+              <button
+                type="button"
+                className="editor-layer-btn"
+                data-testid="btn-layer-top"
+                aria-label="置顶"
+                title="置顶 (Shift + ])"
+                disabled={isAtTop}
+                onClick={() => handleReorderLayer('top')}
+              >
+                <ArrowUpToLine size={13} />
+                <span>置顶</span>
+              </button>
+              <button
+                type="button"
+                className="editor-layer-btn"
+                data-testid="btn-layer-up"
+                aria-label="上移一层"
+                title="上移一层 (])"
+                disabled={isAtTop}
+                onClick={() => handleReorderLayer('up')}
+              >
+                <ArrowUp size={13} />
+                <span>上移一层</span>
+              </button>
+              <button
+                type="button"
+                className="editor-layer-btn"
+                data-testid="btn-layer-down"
+                aria-label="下移一层"
+                title="下移一层 ([)"
+                disabled={isAtBottom}
+                onClick={() => handleReorderLayer('down')}
+              >
+                <ArrowDown size={13} />
+                <span>下移一层</span>
+              </button>
+              <button
+                type="button"
+                className="editor-layer-btn"
+                data-testid="btn-layer-bottom"
+                aria-label="置底"
+                title="置底 (Shift + [)"
+                disabled={isAtBottom}
+                onClick={() => handleReorderLayer('bottom')}
+              >
+                <ArrowDownToLine size={13} />
+                <span>置底</span>
+              </button>
+            </div>
           </div>
 
           <div className="editor-grid-2">
@@ -273,22 +437,6 @@ export function EditorPanel({
                   if (Number.isFinite(v)) {
                     onUpdateSticker(selectedSticker.id, {
                       targetY: Math.round(v),
-                    });
-                  }
-                }}
-              />
-            </label>
-            <label className="editor-num-field">
-              <span>zIndex</span>
-              <input
-                type="number"
-                name="zIndex"
-                value={selectedSticker.zIndex}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (Number.isFinite(v)) {
-                    onUpdateSticker(selectedSticker.id, {
-                      zIndex: Math.round(v),
                     });
                   }
                 }}
@@ -419,12 +567,13 @@ export function EditorPanel({
           </div>
 
           <div className="editor-nudge-tip">
-            方向键微调 1px · Shift + 方向键微调 10px
+            方向键微调 1px · Shift + 方向键微调 10px · ] / [ 上移/下移一层 ·
+            Shift + ] / [ 置顶/置底
           </div>
         </div>
       ) : (
         <div className="editor-empty-tip">
-          点击画布中的贴纸或从上方下拉框选择贴纸，即可校准坐标、缩放、层级与前置依赖。
+          点击画布中的贴纸或从上方图层列表选择贴纸，即可校准坐标、缩放、层级与前置依赖。
         </div>
       )}
     </aside>
