@@ -43,6 +43,32 @@ export function worldToScreen(
   };
 }
 
+/** 悬浮预览尺寸钳制（纯函数：显式传入 viewportWidth，供 StickerTray 与 __STICKER_TEST__ 共享） */
+export function computePreviewSize(
+  naturalWidth: number,
+  naturalHeight: number,
+  stickerScale: number,
+  stageScale: number,
+  viewportWidth: number
+): { width: number; height: number } {
+  let w = naturalWidth * stickerScale * stageScale;
+  let h = naturalHeight * stickerScale * stageScale;
+  const minSide = Math.min(w, h);
+  if (minSide < 44 && minSide > 0) {
+    const ratio = 44 / minSide;
+    w *= ratio;
+    h *= ratio;
+  }
+  const maxAllowed = Math.max(120, viewportWidth * 0.55);
+  const maxSide = Math.max(w, h);
+  if (maxSide > maxAllowed) {
+    const ratio = maxAllowed / maxSide;
+    w *= ratio;
+    h *= ratio;
+  }
+  return { width: Math.round(w), height: Math.round(h) };
+}
+
 /** 触屏向上抬升避免指肚遮挡；鼠标尖端精准，零偏移 */
 export function getDragOffsetY(
   pointerType: string,

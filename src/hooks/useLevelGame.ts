@@ -182,47 +182,46 @@ export function useLevelGame(
       const target = level.stickers.find((s) => s.id === stickerId);
       if (!target) return false;
 
-      let didPlace = false;
-      setSave((prev) => {
-        if (prev.placedIds.includes(stickerId)) {
-          return prev;
+      const current = saveRef.current;
+      if (current.placedIds.includes(stickerId)) {
+        return false;
+      }
+
+      const prevSet = new Set(current.placedIds);
+      const depsSatisfied = target.dependsOn.every((dep) => prevSet.has(dep));
+      if (!depsSatisfied) {
+        return false;
+      }
+
+      const nextPlacedIds = [...current.placedIds, stickerId];
+      const nowComplete = nextPlacedIds.length === level.stickers.length;
+      const completedAt = nowComplete
+        ? current.completedAt ?? new Date().toISOString()
+        : current.completedAt;
+
+      let nextBestSeconds = current.bestSeconds;
+      if (nowComplete) {
+        const modeKey = current.blindMode ? 'blind' : 'normal';
+        const prevBest = current.bestSeconds[modeKey];
+        if (prevBest === null || current.elapsedSeconds < prevBest) {
+          nextBestSeconds = {
+            ...current.bestSeconds,
+            [modeKey]: current.elapsedSeconds,
+          };
         }
-        const prevSet = new Set(prev.placedIds);
-        const depsSatisfied = target.dependsOn.every((dep) => prevSet.has(dep));
-        if (!depsSatisfied) {
-          return prev;
-        }
+      }
 
-        didPlace = true;
-        const nextPlacedIds = [...prev.placedIds, stickerId];
-        const nowComplete = nextPlacedIds.length === level.stickers.length;
-        const completedAt = nowComplete
-          ? prev.completedAt ?? new Date().toISOString()
-          : prev.completedAt;
+      const nextSave: LevelSaveData = {
+        ...current,
+        placedIds: nextPlacedIds,
+        completedAt,
+        bestSeconds: nextBestSeconds,
+      };
 
-        let nextBestSeconds = prev.bestSeconds;
-        if (nowComplete) {
-          const modeKey = prev.blindMode ? 'blind' : 'normal';
-          const prevBest = prev.bestSeconds[modeKey];
-          if (prevBest === null || prev.elapsedSeconds < prevBest) {
-            nextBestSeconds = {
-              ...prev.bestSeconds,
-              [modeKey]: prev.elapsedSeconds,
-            };
-          }
-        }
-
-        const nextSave: LevelSaveData = {
-          ...prev,
-          placedIds: nextPlacedIds,
-          completedAt,
-          bestSeconds: nextBestSeconds,
-        };
-        persistSave(nextSave, level.id);
-        return nextSave;
-      });
-
-      return didPlace;
+      saveRef.current = nextSave;
+      persistSave(nextSave, level.id);
+      setSave(nextSave);
+      return true;
     },
     [level.id, level.stickers, persistSave]
   );
@@ -231,14 +230,14 @@ export function useLevelGame(
     const latestSettings = parseGlobalSettings(
       safeReadStorage(GLOBAL_SETTINGS_KEY)
     );
-    setSave((prev) => {
-      const nextSave: LevelSaveData = {
-        ...createEmptySave(latestSettings.blindMode),
-        bestSeconds: { ...prev.bestSeconds },
-      };
-      persistSave(nextSave, level.id);
-      return nextSave;
-    });
+    const current = saveRef.current;
+    const nextSave: LevelSaveData = {
+      ...createEmptySave(latestSettings.blindMode),
+      bestSeconds: { ...current.bestSeconds },
+    };
+    saveRef.current = nextSave;
+    persistSave(nextSave, level.id);
+    setSave(nextSave);
   }, [level.id, persistSave]);
 
   const updateGlobalSettings = useCallback(

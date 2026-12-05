@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeFitViewport,
   computePortraitFocusViewport,
+  computePreviewSize,
   getDragOffsetY,
   getEffectiveSnapRadius,
   isSnapHit,
@@ -25,6 +26,35 @@ describe('geometry', () => {
 
     expect(back.clientX).toBeCloseTo(520, 6);
     expect(back.clientY).toBeCloseTo(410, 6);
+  });
+
+  it('computes preview size with 44px min-side floor and viewport 55% max-side clamp', () => {
+    // 常规缩放：无钳制
+    expect(computePreviewSize(200, 100, 1, 0.8, 412)).toEqual({
+      width: 160,
+      height: 80,
+    });
+
+    // 极小贴纸：短边抬升至 44px 并保持宽高比
+    expect(computePreviewSize(80, 40, 1, 0.5, 412)).toEqual({
+      width: 88,
+      height: 44,
+    });
+
+    // 超大贴纸：长边钳制到 viewportWidth * 0.55（412 * 0.55 = 226.6）并保持宽高比
+    const clampedMobile = computePreviewSize(444, 244, 1, 1.2, 412);
+    expect(clampedMobile.width).toBe(227);
+    expect(clampedMobile.height).toBe(125);
+
+    // 极窄视口：maxAllowed 下限为 120px
+    const narrow = computePreviewSize(400, 200, 1, 1, 180);
+    expect(narrow).toEqual({ width: 120, height: 60 });
+
+    // 0 尺寸保护：不触发除零
+    expect(computePreviewSize(0, 100, 1, 1, 412)).toEqual({
+      width: 0,
+      height: 100,
+    });
   });
 
   it('returns 0 drag offset for mouse and clamped upward offset for touch', () => {
