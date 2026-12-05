@@ -415,12 +415,16 @@ export function computeFitViewport(
      * `mobile-chromium`（`Pixel 7`，`hasTouch: true`，匹配 `mobile-playthrough.spec.ts`）
      * `desktop-chromium`（`Desktop Chrome`，匹配 `editor-mode.spec.ts`）
      * `mobile-webkit`（`iPhone 14`，匹配 `webkit-smoke.spec.ts`：验证页面正常打开、首屏画布渲染、`pageerror` 为空）
-   * 编写 `e2e/helpers/touchDrag.ts`（Chromium CDP `Input.dispatchTouchEvent` 真实触屏拖拽）与 `e2e/mobile-playthrough.spec.ts`（访问 `/?level=__mock__&e2e=1`，覆盖：横向滑托盘不误拖 → 错位回弹 → 触屏向上抬升偏移精准吸附 → Stage 2 自动解锁）。
+   * 编写 `e2e/helpers/touchDrag.ts`（Chromium CDP `Input.dispatchTouchEvent` 真实触屏拖拽；**方向锁防呆约束**：模拟触屏向上撕出贴纸时，前两步 `touchMove` 必须先纯垂直向上移动至少 `16px`，确保稳定通过 `8px` 方向锁定进入 `dragging` 态，再平滑移向目标坐标，避免目标在斜侧方时首帧横向位移偏大被误判为托盘横向滚动）与 `e2e/mobile-playthrough.spec.ts`（访问 `/?level=__mock__&e2e=1`，覆盖：横向滑托盘不误拖 → 错位回弹 → 触屏向上抬升偏移精准吸附 → Stage 2 自动解锁）。
    * 更新 `.github/workflows/deploy.yml`：缓存 `~/.cache/ms-playwright`，命中缓存时仍执行 `npx playwright install-deps chromium webkit`，未命中执行 `npx playwright install --with-deps chromium webkit`，随后跑 `npm run test:e2e`。
 
 ### 5.2 Phase 2 验收标准
 
 * `npm run test:unit` 与 `npm run test:e2e`（含 `mobile-chromium` 与 `mobile-webkit`）在 CI 全绿。
+* **提交 PR 前 3 处高风险自查**：
+  * `SceneCanvas.tsx` 中双指缩放与托盘拖拽严格互斥（拖拽贴纸期间忽略双指，双指缩放期间禁止托盘撕贴）；
+  * 边缘滚屏的 `requestAnimationFrame` 在松手、取消拖拽及组件卸载清理函数中全部彻底 `cancelAnimationFrame`；
+  * `.github/workflows/deploy.yml` 命中 `~/.cache/ms-playwright` 缓存时，仍须执行 `npx playwright install-deps chromium webkit`。
 * **iOS 真机手势验证**：确认 Safari 底部托盘可流畅左右滑动、向上拉能稳定撕出贴纸且不触发系统滚屏或长按保存弹窗。
 
 ---
