@@ -1,7 +1,8 @@
-# 轮廓还原造景贴纸游戏（Sticker Diorama）工程实施计划（v4 终版）
+# 轮廓还原造景贴纸游戏（Sticker Diorama）工程实施计划（v4.1）
 
 > **定位**：纯前端无后端 Web 轮廓还原造景贴纸游戏，托管于 GitHub Pages。玩家通过从底部托盘拖出分层贴纸并磁吸还原至等距场景底图，按阶段解锁空间遮挡层次，通关后支持延时回放与纪念海报保存。
 > **读者**：本计划面向 AI 编程助手（agy / 云端编码 Agent）直接执行，请严格遵循第 0 节的执行护栏逐阶段落地。
+> **当前进度**：Phase 1 已完成并通过 PR #1 合并至 `main`；当前待执行 **Phase 2**（含 §5.0 的 3 项 Phase 1 审查遗留修正）。
 
 ---
 
@@ -61,7 +62,7 @@ sticker-diorama/
 │   ├── types/
 │   │   └── level.ts                    # 全量数据结构定义
 │   ├── utils/
-│   │   ├── geometry.ts                 # 纯函数：坐标互转、触屏抬升、动态吸附半径、视口自适应
+│   │   ├── geometry.ts                 # 纯函数：坐标互转、预览尺寸钳制、触屏抬升、动态吸附半径、视口自适应
 │   │   ├── saveMigration.ts            # 纯函数：version:1 存档容错解析与未知 ID 过滤
 │   │   ├── levelValidator.ts           # 纯函数：DAG 环路、阶段倒挂、重名/缺失依赖校验
 │   │   ├── silhouette.ts               # 离屏 Canvas 8方向实线描边 + 暖灰填充剪影生成器
@@ -71,7 +72,7 @@ sticker-diorama/
 │   │   ├── poster.ts                   # Phase 3: 离屏全分辨率 JPEG 明信片海报合成器
 │   │   ├── assetLoader.ts              # Phase 4: 两级预加载 + img.decode() + 指数退避重试
 │   │   └── __tests__/
-│   │       ├── geometry.test.ts        # Phase 1 单元测试
+│   │       ├── geometry.test.ts        # Phase 1 单元测试（Phase 2 补充 computePreviewSize 用例）
 │   │       ├── saveMigration.test.ts   # Phase 1 单元测试
 │   │       └── levelValidator.test.ts  # Phase 3 单元测试
 │   ├── hooks/
@@ -238,6 +239,32 @@ export function worldToScreen(
   };
 }
 
+/** 悬浮预览尺寸钳制（纯函数：显式传入 viewportWidth，供 StickerTray 与 __STICKER_TEST__ 共享） */
+export function computePreviewSize(
+  naturalWidth: number,
+  naturalHeight: number,
+  stickerScale: number,
+  stageScale: number,
+  viewportWidth: number
+): { width: number; height: number } {
+  let w = naturalWidth * stickerScale * stageScale;
+  let h = naturalHeight * stickerScale * stageScale;
+  const minSide = Math.min(w, h);
+  if (minSide < 44 && minSide > 0) {
+    const ratio = 44 / minSide;
+    w *= ratio;
+    h *= ratio;
+  }
+  const maxAllowed = Math.max(120, viewportWidth * 0.55);
+  const maxSide = Math.max(w, h);
+  if (maxSide > maxAllowed) {
+    const ratio = maxAllowed / maxSide;
+    w *= ratio;
+    h *= ratio;
+  }
+  return { width: Math.round(w), height: Math.round(h) };
+}
+
 /** 触屏向上抬升避免指肚遮挡；鼠标尖端精准，零偏移 */
 export function getDragOffsetY(
   pointerType: string,
@@ -316,7 +343,7 @@ export function computeFitViewport(
 
 ---
 
-## 4. Phase 1：基础骨架、纯函数单测与 GitHub Pages 部署
+## 4. Phase 1：基础骨架、纯函数单测与 GitHub Pages 部署（已完成，PR #1 已合并）
 
 ### 4.1 交付清单
 
@@ -335,7 +362,7 @@ export function computeFitViewport(
    * 活跃游玩计时器：仅在 `!isComplete && mode === 'play' && !document.hidden` 时每秒累加 `elapsedSeconds`；在贴纸落位、`visibilitychange`（切后台）和 `pagehide` 时立即持久化存档。
    * 重玩（`resetProgress`）：清空 `placedIds` 与 `elapsedSeconds`，**保留 `bestSeconds`**，并从全局设置复制最新 `blindMode` 锁定为本局模式。
 4. **核心画布与基础交互**：
-   * `SceneCanvas.tsx`：使用 `Map<string, Konva.Image>` 增量更新节点；**游玩态将已贴贴纸与当前剪影合并按 `zIndex` 统一排序渲染**（保证 `barista`、`cafe_chair_back` 等被遮挡物件的自然纵深）；支持 `scale` 与 `flipX`（`scaleX: (s.scale ?? 1) * (s.flipX ? -1 : 1)`）；实现 `computeFitViewport` 初始居中与动态 `minScale`；支持滚轮以指针为中心缩放、空白处拖拽平移、双击空白处与右下角「回正视角」按钮平滑复位；竖屏模式（`containerW < containerH`）下初始视角适当放大居中于当前阶段贴纸包围盒（确保 4:3 场景不会只占屏幕 1/3）。
+   * `SceneCanvas.tsx`：使用 `Map<string, Konva.Image>` 增量更新节点；**游玩态将已贴贴纸与当前剪影合并按 `zIndex` 统一排序渲染**；支持 `scale` 与 `flipX`；实现 `computeFitViewport` 初始居中与动态 `minScale`；支持滚轮以指针为中心缩放、空白处拖拽平移、双击空白处与右下角「回正视角」按钮平滑复位；竖屏模式下初始视角适当放大居中于当前阶段贴纸包围盒。
    * `StickerTray.tsx`：Phase 1 实现基础 Pointer 拖拽落点吸附与进度更新。
    * `App.tsx`：识别 `?editor=1`、`?level=__mock__`、`?e2e=1`，展示顶部进度条（`progress-badge`）、重玩按钮与基础编辑模式拖拽校准。
 5. **Phase 1 单元测试与 CI**：
@@ -352,6 +379,14 @@ export function computeFitViewport(
 
 ## 5. Phase 2：移动端手势方向锁、视听反馈与 Phase 2 E2E
 
+### 5.0 Phase 1 审查遗留修正（Phase 2 开工前优先完成）
+
+在实现 Phase 2 新功能前，先修复 PR #1 代码审查中发现的 3 个隐患，避免干扰音效触发与触屏 E2E 判定：
+
+1. **`useLevelGame.ts` 的 `placeSticker` 同步返回值修复**：严禁在 `setSave((prev) => ...)` updater 内赋值 `didPlace = true` 作为外部返回值（React 19 异步批处理会导致返回值不可靠，进而导致吸附成功却误播错位回弹音效）。请先基于 `saveRef.current` 同步校验「未放置且前置依赖全部满足」，同步确定布尔值后再调用 `setSave` 更新并持久化。
+2. **`StickerTray.tsx` 避免在 state updater 内触发副作用**：严禁在 `setDragState((prev) => ...)` 内部调用 `onDropSticker`（React StrictMode 开发态会执行两次副作用）。请改用 ref 同步持有当前拖拽态，在 `finishDrag` 顶层读取 ref 后调用回调并清空状态。
+3. **预览高度计算抽离共用**：将 `computePreviewSize` 抽离为纯函数放入 `src/utils/geometry.ts`（显式传入 `viewportWidth` 保持纯 Node 隔离），让 `StickerTray.tsx` 与 `SceneCanvas.tsx` 的 `window.__STICKER_TEST__.getTargetScreenPoint` 共用同一份 `renderedHeight`（确保触屏 E2E 计算出的 `offsetY` 与组件内部 100% 像素对齐），并在 `geometry.test.ts` 中补充单元测试。
+
 ### 5.1 交付清单
 
 1. **零依赖音效与粒子**：
@@ -364,7 +399,7 @@ export function computeFitViewport(
      * **元素挂载保活（防 `lostpointercapture`）**：拖拽期间被拖起的托盘条目**必须保持挂载**，仅通过 `visibility: hidden` 占位；待吸附成功写入 `placedIds` 后再从列表移除。
      * **iOS Safari 兜底**：进入 `dragging` 态后，在托盘容器临时绑定 `{ passive: false }` 的 `touchmove` 监听调用 `e.preventDefault()`，拖拽结束立即移除。
    * **视觉与判定坐标严格统一**：
-     * 通过 `SceneCanvasHandle.getStageScale()` 实时同步悬浮贴纸显示尺寸（`naturalSize * (sticker.scale ?? 1) * stageScale`，视觉最小边不小于 `44px`，最大边不超过视口宽度 `55%`）。
+     * 通过 `SceneCanvasHandle.getStageScale()` 与 `computePreviewSize` 实时同步悬浮贴纸显示尺寸（最小边不小于 `44px`，最大边不超过视口宽度 `55%`）。
      * 全程使用 `offsetY = getDragOffsetY(pointerType, renderedHeight)` 计算 `effectiveX = clientX`、`effectiveY = clientY - offsetY`；悬浮图中心、边缘滚屏检测、吸附判定**三者统一使用 `(effectiveX, effectiveY)`**。触屏 `offsetY > 0` 时在真实手指点渲染淡虚线与小圆点引导提示。
    * **错位回弹飞回动画**：未命中目标时播放 `playMiss()`，利用 CSS transition 240ms 平滑飞回原托盘槽位中心。
 3. **画布多指手势、边缘滚屏、吸附反馈与提示引导（`SceneCanvas.tsx`）**：
