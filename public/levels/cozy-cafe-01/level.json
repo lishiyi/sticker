@@ -1,0 +1,377 @@
+{
+  "id": "cozy-cafe-01",
+  "name": "街角咖啡馆",
+  "canvasWidth": 1024,
+  "canvasHeight": 764,
+  "baseImage": "bg.webp",
+  "silhouetteColor": "rgba(120, 113, 108, 0.34)",
+  "silhouetteStroke": "rgba(255, 255, 255, 0.75)",
+  "stickers": [
+    {
+      "id": "a_frame_sign",
+      "name": "街角木质 A 字黑板立牌",
+      "image": "stickers/a_frame_sign.webp",
+      "targetX": 652,
+      "targetY": 566,
+      "zIndex": 60,
+      "stage": 2,
+      "dependsOn": [
+        "outdoor_table"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.2188
+    },
+    {
+      "id": "bar_stools",
+      "name": "高脚木吧台凳（双只组）",
+      "image": "stickers/bar_stools.webp",
+      "targetX": 528,
+      "targetY": 476,
+      "zIndex": 46,
+      "stage": 2,
+      "dependsOn": [
+        "counter_main"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3621
+    },
+    {
+      "id": "barista",
+      "name": "墨绿围裙咖啡师",
+      "image": "stickers/barista.webp",
+      "targetX": 590,
+      "targetY": 358,
+      "zIndex": 24,
+      "stage": 3,
+      "dependsOn": [
+        "counter_main",
+        "espresso_machine"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.4516
+    },
+    {
+      "id": "books_and_vinyl",
+      "name": "黑胶唱片与精装书组",
+      "image": "stickers/books_and_vinyl.webp",
+      "targetX": 498,
+      "targetY": 248,
+      "zIndex": 22,
+      "stage": 3,
+      "dependsOn": [
+        "bookshelf_corner"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.1462
+    },
+    {
+      "id": "bookshelf_corner",
+      "name": "角落窄木书柜",
+      "image": "stickers/bookshelf_corner.webp",
+      "targetX": 498,
+      "targetY": 236,
+      "zIndex": 20,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.4709
+    },
+    {
+      "id": "cafe_chair_back",
+      "name": "藤编餐椅（桌后侧）",
+      "image": "stickers/cafe_chair_back.webp",
+      "targetX": 456,
+      "targetY": 462,
+      "zIndex": 38,
+      "stage": 2,
+      "dependsOn": [
+        "table_round"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.2961
+    },
+    {
+      "id": "cafe_chair_front",
+      "name": "藤编餐椅（桌前侧）",
+      "image": "stickers/cafe_chair_front.webp",
+      "targetX": 392,
+      "targetY": 510,
+      "zIndex": 48,
+      "stage": 2,
+      "dependsOn": [
+        "table_round"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.2978
+    },
+    {
+      "id": "cash_register",
+      "name": "复古木纹点单收银台",
+      "image": "stickers/cash_register.webp",
+      "targetX": 646,
+      "targetY": 376,
+      "zIndex": 36,
+      "stage": 2,
+      "dependsOn": [
+        "counter_main"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.2248
+    },
+    {
+      "id": "coffee_jars",
+      "name": "挂架咖啡豆罐与手冲壶组",
+      "image": "stickers/coffee_jars.webp",
+      "targetX": 310,
+      "targetY": 246,
+      "zIndex": 18,
+      "stage": 3,
+      "dependsOn": [
+        "wall_shelf"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.256
+    },
+    {
+      "id": "counter_main",
+      "name": "L 型原木咖啡吧台",
+      "image": "stickers/counter_main.webp",
+      "targetX": 592,
+      "targetY": 424,
+      "zIndex": 30,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "scale": 1,
+      "bakedScale": 0.6684
+    },
+    {
+      "id": "espresso_machine",
+      "name": "复古双头意式咖啡机",
+      "image": "stickers/espresso_machine.webp",
+      "targetX": 534,
+      "targetY": 382,
+      "zIndex": 34,
+      "stage": 2,
+      "dependsOn": [
+        "counter_main"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.2812
+    },
+    {
+      "id": "latte_set",
+      "name": "拉花拿铁与可颂木托盘",
+      "image": "stickers/latte_set.webp",
+      "targetX": 416,
+      "targetY": 462,
+      "zIndex": 44,
+      "stage": 3,
+      "dependsOn": [
+        "table_round",
+        "espresso_machine"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.2042
+    },
+    {
+      "id": "menu_board",
+      "name": "手写黑板菜单墙牌",
+      "image": "stickers/menu_board.webp",
+      "targetX": 414,
+      "targetY": 192,
+      "zIndex": 16,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.4742
+    },
+    {
+      "id": "monstera_pot",
+      "name": "奶油陶瓷盆大龟背竹",
+      "image": "stickers/monstera_pot.webp",
+      "targetX": 732,
+      "targetY": 378,
+      "zIndex": 28,
+      "stage": 2,
+      "dependsOn": [
+        "bookshelf_corner"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.3848
+    },
+    {
+      "id": "outdoor_chairs",
+      "name": "露天铁艺折叠椅（双只组）",
+      "image": "stickers/outdoor_chairs.webp",
+      "targetX": 808,
+      "targetY": 466,
+      "zIndex": 56,
+      "stage": 2,
+      "dependsOn": [
+        "outdoor_table"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.2942
+    },
+    {
+      "id": "outdoor_table",
+      "name": "街角铁艺露天小桌",
+      "image": "stickers/outdoor_table.webp",
+      "targetX": 808,
+      "targetY": 460,
+      "zIndex": 52,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.2532
+    },
+    {
+      "id": "pastry_case",
+      "name": "玻璃可颂甜品展示柜",
+      "image": "stickers/pastry_case.webp",
+      "targetX": 590,
+      "targetY": 405,
+      "zIndex": 35,
+      "stage": 2,
+      "dependsOn": [
+        "counter_main"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.2881
+    },
+    {
+      "id": "pendant_lights",
+      "name": "暖黄玻璃复古吊灯与木梁组",
+      "image": "stickers/pendant_lights.webp",
+      "targetX": 578,
+      "targetY": 224,
+      "zIndex": 90,
+      "stage": 3,
+      "dependsOn": [
+        "counter_main",
+        "pastry_case"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.5745
+    },
+    {
+      "id": "rug_lounge",
+      "name": "几何编织大地毯",
+      "image": "stickers/rug_lounge.webp",
+      "targetX": 412,
+      "targetY": 466,
+      "zIndex": 10,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "scale": 1,
+      "bakedScale": 0.7535
+    },
+    {
+      "id": "sleeping_cat",
+      "name": "蜷缩打盹三花店猫",
+      "image": "stickers/sleeping_cat.webp",
+      "targetX": 352,
+      "targetY": 408,
+      "zIndex": 29,
+      "stage": 3,
+      "dependsOn": [
+        "sofa_booth"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.246
+    },
+    {
+      "id": "sofa_booth",
+      "name": "焦糖皮质双人卡座",
+      "image": "stickers/sofa_booth.webp",
+      "targetX": 338,
+      "targetY": 396,
+      "zIndex": 26,
+      "stage": 1,
+      "dependsOn": [
+        "rug_lounge"
+      ],
+      "snapRadius": 60,
+      "scale": 1,
+      "bakedScale": 0.5391
+    },
+    {
+      "id": "table_round",
+      "name": "室内原木小圆桌",
+      "image": "stickers/table_round.webp",
+      "targetX": 424,
+      "targetY": 486,
+      "zIndex": 40,
+      "stage": 1,
+      "dependsOn": [
+        "rug_lounge"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3548
+    },
+    {
+      "id": "table_vase",
+      "name": "迷你陶瓷干花小瓶",
+      "image": "stickers/table_vase.webp",
+      "targetX": 436,
+      "targetY": 448,
+      "zIndex": 42,
+      "stage": 3,
+      "dependsOn": [
+        "table_round"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.2184
+    },
+    {
+      "id": "vintage_bike",
+      "name": "街角薄荷绿复古单车",
+      "image": "stickers/vintage_bike.webp",
+      "targetX": 322,
+      "targetY": 540,
+      "zIndex": 64,
+      "stage": 3,
+      "dependsOn": [
+        "a_frame_sign"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3179
+    },
+    {
+      "id": "wall_shelf",
+      "name": "后墙三层原木挂架",
+      "image": "stickers/wall_shelf.webp",
+      "targetX": 308,
+      "targetY": 256,
+      "zIndex": 15,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.5376
+    }
+  ]
+}

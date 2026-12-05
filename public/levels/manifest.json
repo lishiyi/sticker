@@ -1,0 +1,11 @@
+[
+  {
+    "id": "cozy-cafe-01",
+    "name": "街角咖啡馆",
+    "subtitle": "午后暖阳与手冲香气",
+    "thumbnail": "cozy-cafe-01/thumb.webp",
+    "configUrl": "cozy-cafe-01/level.json",
+    "stickerCount": 25,
+    "difficulty": 1
+  }
+]
