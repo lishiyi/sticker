@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { StickerDef } from '../types/level.ts';
 import { computePreviewSize, getDragOffsetY } from '../utils/geometry.ts';
 import { soundEngine } from '../utils/sound.ts';
@@ -451,16 +451,20 @@ export function StickerTray({
       <div className="tray-wrapper">
         <div
           ref={trayContainerRef}
-          className="tray-container"
+          className={`tray-container${isE2E ? ' is-e2e' : ''}`}
           data-testid="tray-container"
           role="region"
           aria-label="贴纸托盘"
         >
-          {stickers.map((sticker) => {
+          {stickers.map((sticker, index) => {
             // 元素挂载保活：拖拽期间通过 visibility: hidden 占位，防 lostpointercapture
             const isHidden =
               dragView?.sticker.id === sticker.id ||
               flyback?.sticker.id === sticker.id;
+            const itemStyle = {
+              visibility: isHidden ? 'hidden' : 'visible',
+              '--item-index': Math.min(index, 10),
+            } as CSSProperties;
             return (
               <button
                 key={sticker.id}
@@ -468,7 +472,7 @@ export function StickerTray({
                 className="tray-item"
                 data-testid={`tray-item-${sticker.id}`}
                 aria-label={`拖拽贴纸：${sticker.name}`}
-                style={{ visibility: isHidden ? 'hidden' : 'visible' }}
+                style={itemStyle}
                 onPointerDown={(e) => handlePointerDown(sticker, e)}
                 onPointerMove={handlePointerMove}
                 onPointerUp={(e) => finishDrag(e, false)}

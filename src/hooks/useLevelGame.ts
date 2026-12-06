@@ -44,6 +44,7 @@ export interface UseLevelGameResult {
   placedStickers: StickerDef[];
   activeStickers: StickerDef[];
   isComplete: boolean;
+  lastRunRecord: 'first' | 'new-best' | null;
   placeSticker: (stickerId: string) => boolean;
   resetProgress: () => void;
   updateGlobalSettings: (patch: Partial<GlobalSettings>) => void;
@@ -77,6 +78,10 @@ export function useLevelGame(
     return parseLevelSave(raw, initialValidIds, globalSettings.blindMode);
   });
 
+  const [lastRunRecord, setLastRunRecord] = useState<
+    'first' | 'new-best' | null
+  >(null);
+
   // 关卡 ID 变化时重新加载对应存档
   const prevLevelIdRef = useRef<string>(initialLevel.id);
   useEffect(() => {
@@ -87,6 +92,7 @@ export function useLevelGame(
         safeReadStorage(GLOBAL_SETTINGS_KEY)
       );
       setSave(parseLevelSave(raw, validStickerIds, latestSettings.blindMode));
+      setLastRunRecord(null);
     }
   }, [level.id, validStickerIds]);
 
@@ -204,11 +210,20 @@ export function useLevelGame(
       if (nowComplete) {
         const modeKey = current.blindMode ? 'blind' : 'normal';
         const prevBest = current.bestSeconds[modeKey];
-        if (prevBest === null || current.elapsedSeconds < prevBest) {
+        if (prevBest === null) {
           nextBestSeconds = {
             ...current.bestSeconds,
             [modeKey]: current.elapsedSeconds,
           };
+          setLastRunRecord('first');
+        } else if (current.elapsedSeconds < prevBest) {
+          nextBestSeconds = {
+            ...current.bestSeconds,
+            [modeKey]: current.elapsedSeconds,
+          };
+          setLastRunRecord('new-best');
+        } else {
+          setLastRunRecord(null);
         }
       }
 
@@ -239,6 +254,7 @@ export function useLevelGame(
     saveRef.current = nextSave;
     persistSave(nextSave, level.id);
     setSave(nextSave);
+    setLastRunRecord(null);
   }, [level.id, persistSave]);
 
   const updateGlobalSettings = useCallback(
@@ -281,6 +297,7 @@ export function useLevelGame(
     placedStickers,
     activeStickers,
     isComplete,
+    lastRunRecord,
     placeSticker,
     resetProgress,
     updateGlobalSettings,

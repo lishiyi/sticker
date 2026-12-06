@@ -105,8 +105,16 @@ test('mobile touch flow: tray swipe isolation, miss rebound, touch-lift snap, an
   await snapStickerByTouch(page, 'coffee_machine');
   await expect(page.getByTestId('progress-badge')).toHaveText('4 / 4');
   await expect(page.getByTestId('complete-banner')).toBeVisible();
+  await expect(page.getByTestId('record-badge')).toBeVisible();
   await expect(page.getByTestId('btn-next-level')).toHaveCount(0);
   await expect(page.getByTestId('btn-more-levels')).toHaveCount(0);
+
+  // 折叠通关卡片赏景后再展开恢复
+  await page.getByTestId('btn-collapse-banner').click();
+  await expect(page.getByTestId('complete-banner')).toHaveCount(0);
+  await expect(page.getByTestId('btn-expand-banner')).toBeVisible();
+  await page.getByTestId('btn-expand-banner').click();
+  await expect(page.getByTestId('complete-banner')).toBeVisible();
 
   // 6. 延时回放：校验 isTimelapsing() 从 true 过渡到 false
   await page.getByTestId('btn-timelapse').click();
