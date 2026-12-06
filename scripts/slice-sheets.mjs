@@ -139,6 +139,66 @@ const LEVEL_SHEET_MAPS = {
       ],
     },
   ],
+  'sunlit-greenhouse-03': [
+    {
+      file: 'sheet_1_white',
+      cols: 3,
+      rows: 2,
+      cleanWhiteHoles: ['potting_bench', 'tiered_plant_stand', 'mosaic_table'],
+      ids: [
+        'stone_path_mat',
+        'potting_bench',
+        'tiered_plant_stand',
+        'brick_planter_bed',
+        'wicker_loveseat',
+        'mosaic_table',
+      ],
+    },
+    {
+      file: 'sheet_2_white',
+      cols: 3,
+      rows: 2,
+      cleanGhostBg: true,
+      cleanWhiteHoles: ['garden_wheelbarrow'],
+      ids: [
+        'tool_pegboard',
+        'wooden_barrel',
+        'fiddle_leaf_tree',
+        'citrus_tree',
+        'terracotta_pots_row',
+        'garden_wheelbarrow',
+      ],
+    },
+    {
+      file: 'sheet_3_white',
+      cols: 2,
+      rows: 2,
+      cleanGhostBg: true,
+      cleanWhiteHoles: ['watering_can'],
+      ids: [
+        'rose_bush',
+        'watering_can',
+        'rattan_chair',
+        'wood_crate_seeds',
+      ],
+    },
+    {
+      file: 'sheet_4_gray',
+      cols: 3,
+      rows: 3,
+      ids: [
+        'glass_terrarium',
+        'glass_cloches',
+        'florist_character',
+        'ceramic_birdbath',
+        'lemonade_tray',
+        'napping_bunny',
+        'butterfly_jars',
+        'sunhat_basket',
+        'hanging_baskets',
+      ],
+    },
+  ],
 };
 
 function parseArgs(argv) {
@@ -310,10 +370,163 @@ function findCleanCut(counts, nominal, minPos, maxPos) {
 }
 
 /**
+ * 清理拼图中央可能残留的淡色参考底图残影（如 Flow 生图带出的浅色房间水印）：
+ * 从四边向内泛洪穿过近白/低对比淡色残影像素（遇深色描边或饱和色停止），
+ * 再按 8-邻域连通分量仅保留面积最大的 expectedCount 个主贴纸及紧邻附属团块，擦除孤立残影细线。
+ */
+function suppressGhostBackground(data, width, height, expectedCount) {
+  const total = width * height;
+  const out = Buffer.from(data);
+  const isBg = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const canFlood = (p) => {
+    const i = p * 4;
+    const r = out[i];
+    const g = out[i + 1];
+    const b = out[i + 2];
+    if (r > 235 && g > 235 && b > 235) return true;
+    // 淡色房间残影均为高亮度浅暖/浅灰绿调，避开所有深褐墨线与金属/叶片轮廓
+    return r >= 170 && g >= 145 && b >= 108;
+  };
+
+  const enq = (x, y) => {
+    const p = y * width + x;
+    if (isBg[p]) return;
+    if (canFlood(p)) {
+      isBg[p] = 1;
+      queue[tail++] = p;
+    }
+  };
+
+  for (let x = 0; x < width; x++) {
+    enq(x, 0);
+    enq(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    enq(0, y);
+    enq(width - 1, y);
+  }
+
+  while (head < tail) {
+    const p = queue[head++];
+    const x = p % width;
+    const y = (p - x) / width;
+    if (x > 0) enq(x - 1, y);
+    if (x + 1 < width) enq(x + 1, y);
+    if (y > 0) enq(x, y - 1);
+    if (y + 1 < height) enq(x, y + 1);
+  }
+
+  for (let p = 0; p < total; p++) {
+    if (isBg[p]) {
+      const i = p * 4;
+      out[i] = 255;
+      out[i + 1] = 255;
+      out[i + 2] = 255;
+      out[i + 3] = 255;
+    }
+  }
+
+  // 剥离黏连在贴纸外缘的 1~2px 细长浅色残影线（仅剥离高明度且邻域稀薄的细丝，绝不伤深褐墨线轮廓）
+  for (let pass = 0; pass < 16; pass++) {
+    const toStrip = [];
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const p = y * width + x;
+        if (isBg[p]) continue;
+        const i = p * 4;
+        const lum = 0.299 * out[i] + 0.587 * out[i + 1] + 0.114 * out[i + 2];
+        if (lum < 115) continue;
+        let bg8 = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            if (isBg[(y + dy) * width + (x + dx)]) bg8 += 1;
+          }
+        }
+        if (bg8 >= 5) toStrip.push(p);
+      }
+    }
+    if (toStrip.length === 0) break;
+    for (const p of toStrip) {
+      isBg[p] = 1;
+      const i = p * 4;
+      out[i] = 255;
+      out[i + 1] = 255;
+      out[i + 2] = 255;
+      out[i + 3] = 255;
+    }
+  }
+
+  // 清理孤立的残影细线（仅保留面积最大的 expectedCount 个主贴纸）
+  const compMap = new Int32Array(total).fill(-1);
+  const comps = [];
+  for (let start = 0; start < total; start++) {
+    if (isBg[start] || compMap[start] !== -1) continue;
+    const cid = comps.length;
+    let qh = 0;
+    let qt = 0;
+    compMap[start] = cid;
+    queue[qt++] = start;
+    let x0 = width;
+    let y0 = height;
+    let x1 = 0;
+    let y1 = 0;
+
+    while (qh < qt) {
+      const p = queue[qh++];
+      const x = p % width;
+      const y = (p - x) / width;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          if (nx < 0 || nx >= width) continue;
+          const np = ny * width + nx;
+          if (!isBg[np] && compMap[np] === -1) {
+            compMap[np] = cid;
+            queue[qt++] = np;
+          }
+        }
+      }
+    }
+    comps.push({ cid, area: qt, x0, y0, x1, y1 });
+  }
+
+  if (comps.length > expectedCount) {
+    comps.sort((a, b) => b.area - a.area);
+    const mains = comps.slice(0, expectedCount);
+    const keepCids = new Set(mains.map((c) => c.cid));
+    for (let p = 0; p < total; p++) {
+      const cid = compMap[p];
+      if (cid !== -1 && !keepCids.has(cid)) {
+        const i = p * 4;
+        out[i] = 255;
+        out[i + 1] = 255;
+        out[i + 2] = 255;
+        out[i + 3] = 255;
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
  * 计算整张拼图的自适应单元矩形列表（行优先顺序），同时统计切割线是否撞击前景像素
  */
 function computeCellRects(data, width, height, cols, rows, tolerance) {
   const [bgR, bgG, bgB] = sampleCornerBackground(data, width, height);
+  let colCollisions = 0;
   let cutCollisions = 0;
 
   // 1. 先按整图列投影寻找列分割线
@@ -334,6 +547,7 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
     const minX = Math.max(colEdges[c - 1] + 20, nominal - colSearchR);
     const maxX = Math.min(width - 20, nominal + colSearchR);
     const cutX = findCleanCut(colFgCounts, nominal, minX, maxX);
+    colCollisions += colFgCounts[cutX];
     cutCollisions += colFgCounts[cutX];
     colEdges.push(cutX);
   }
@@ -342,6 +556,7 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
   // 2. 在每列条带内独立寻找行分割线（兼容不同列垂直略微错落的拼图）
   const rowSearchR = Math.round((height / rows) * 0.35);
   const rowEdgesByCol = [];
+  const rowCollisionsByCol = [];
   for (let c = 0; c < cols; c++) {
     const x0 = colEdges[c];
     const x1 = colEdges[c + 1];
@@ -358,16 +573,19 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
     }
 
     const rowEdges = [0];
+    let colRowHits = 0;
     for (let r = 1; r < rows; r++) {
       const nominal = Math.round((r * height) / rows);
       const minY = Math.max(rowEdges[r - 1] + 20, nominal - rowSearchR);
       const maxY = Math.min(height - 20, nominal + rowSearchR);
       const cutY = findCleanCut(rowFgCounts, nominal, minY, maxY);
+      colRowHits += rowFgCounts[cutY];
       cutCollisions += rowFgCounts[cutY];
       rowEdges.push(cutY);
     }
     rowEdges.push(height);
     rowEdgesByCol.push(rowEdges);
+    rowCollisionsByCol.push(colRowHits);
   }
 
   // 3. 按行优先顺序输出每个单元格矩形
@@ -389,7 +607,7 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
     }
   }
 
-  return { rects, cutCollisions };
+  return { rects, cutCollisions, colCollisions, colEdges, rowCollisionsByCol };
 }
 
 function bboxGapDist(a, b) {
@@ -682,7 +900,13 @@ function cleanIsolatedSpeckles(
  * 4. 清理孤立压缩噪点团块（JPEG 强化）
  * 5. 1px 边界柔和抗锯齿 + 去底色溢色 + 二次清理残余极小杂点
  */
-function removeCellBackground(rgba, width, height, tolerance, { isJpeg = false } = {}) {
+function removeCellBackground(
+  rgba,
+  width,
+  height,
+  tolerance,
+  { isJpeg = false, cleanWhiteHoles = false } = {}
+) {
   const out = Buffer.from(rgba);
   const total = width * height;
   const [bgR, bgG, bgB] = sampleCornerBackground(out, width, height);
@@ -726,12 +950,14 @@ function removeCellBackground(rgba, width, height, tolerance, { isJpeg = false }
     if (y + 1 < height) tryEnqueue(x, y + 1);
   }
 
-  // 若背景为有色非白底（如 sheet_4_gray 的蓝灰底），清理被叶片/花茎围住的封闭背景色小孔洞
+  // 若背景为有色非白底（如 sheet_4_gray 的蓝灰底），或显式指定清理白底镂空孔洞，清理被封闭的背景色孔洞
   const bgBrightness = (bgR + bgG + bgB) / 3;
   const bgSaturation = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
   const isColoredNonWhiteBg = bgBrightness < 200 && bgSaturation >= 15;
-  if (isColoredNonWhiteBg) {
-    const holeTol = Math.max(20, tolerance * 0.85);
+  if (isColoredNonWhiteBg || cleanWhiteHoles) {
+    const holeTol = isColoredNonWhiteBg
+      ? Math.max(20, tolerance * 0.85)
+      : Math.max(22, tolerance * 0.65);
     for (let p = 0; p < total; p++) {
       if (isBgMask[p]) continue;
       const idx = p * 4;
@@ -884,23 +1110,23 @@ async function main() {
     const tolerance =
       toleranceOverride ?? (isJpeg ? JPEG_DEFAULT_TOLERANCE : DEFAULT_TOLERANCE);
 
-    const { data, info } = await sharp(sheetPath)
+    const rawLoaded = await sharp(sheetPath)
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
 
-    const { rects, cutCollisions } = computeCellRects(
-      data,
-      info.width,
-      info.height,
-      spec.cols,
-      spec.rows,
-      tolerance
-    );
+    const info = rawLoaded.info;
+    const data = spec.cleanGhostBg
+      ? suppressGhostBackground(
+          rawLoaded.data,
+          info.width,
+          info.height,
+          spec.cols * spec.rows
+        )
+      : rawLoaded.data;
 
-    let componentCells = null;
-    if (cutCollisions > 0) {
-      componentCells = extractCellsByComponents(
+    const { rects, cutCollisions, colCollisions, colEdges, rowCollisionsByCol } =
+      computeCellRects(
         data,
         info.width,
         info.height,
@@ -908,18 +1134,84 @@ async function main() {
         spec.rows,
         tolerance
       );
+
+    let componentCells = null;
+    let isolatedModeLabel = '';
+    if (cutCollisions > 0) {
+      if (colCollisions === 0) {
+        // 列分割线完全干净时，仅对发生行碰撞的列执行列内连通分量隔离，避免其他列中的双件组合贴纸被误拆
+        const perCell = new Array(spec.ids.length).fill(null);
+        let colIsoSuccess = true;
+        for (let c = 0; c < spec.cols; c++) {
+          if (rowCollisionsByCol[c] === 0) continue;
+          const x0 = colEdges[c];
+          const colW = colEdges[c + 1] - x0;
+          const colRaw = await sharp(data, {
+            raw: { width: info.width, height: info.height, channels: 4 },
+          })
+            .extract({ left: x0, top: 0, width: colW, height: info.height })
+            .raw()
+            .toBuffer();
+          const colCells = extractCellsByComponents(
+            colRaw,
+            colW,
+            info.height,
+            1,
+            spec.rows,
+            tolerance
+          );
+          if (!colCells) {
+            colIsoSuccess = false;
+            break;
+          }
+          for (let r = 0; r < spec.rows; r++) {
+            const cell = colCells[r];
+            perCell[r * spec.cols + c] = {
+              rect: {
+                row: r,
+                col: c,
+                left: x0 + cell.rect.left,
+                top: cell.rect.top,
+                width: cell.rect.width,
+                height: cell.rect.height,
+              },
+              cellRaw: cell.cellRaw,
+            };
+          }
+        }
+        if (colIsoSuccess) {
+          componentCells = perCell;
+          isolatedModeLabel = ', col-component-isolated';
+        }
+      }
+      if (!componentCells) {
+        componentCells = extractCellsByComponents(
+          data,
+          info.width,
+          info.height,
+          spec.cols,
+          spec.rows,
+          tolerance
+        );
+        if (componentCells) {
+          isolatedModeLabel = ', component-isolated';
+        }
+      }
     }
 
+    const whiteHoleSet = new Set(spec.cleanWhiteHoles ?? []);
+
     console.log(
-      `\n[sheet] ${path.basename(sheetPath)} (${info.width}x${info.height}, ${spec.cols}列×${spec.rows}行, tol=${tolerance}${isJpeg ? ', jpeg-clean' : ''}${componentCells ? ', component-isolated' : ''})`
+      `\n[sheet] ${path.basename(sheetPath)} (${info.width}x${info.height}, ${spec.cols}列×${spec.rows}行, tol=${tolerance}${isJpeg ? ', jpeg-clean' : ''}${spec.cleanGhostBg ? ', ghost-cleaned' : ''}${isolatedModeLabel})`
     );
 
     for (let i = 0; i < spec.ids.length; i++) {
       const id = spec.ids[i];
-      const rect = componentCells ? componentCells[i].rect : rects[i];
+      const isolated = componentCells ? componentCells[i] : null;
+      const rect = isolated ? isolated.rect : rects[i];
 
-      const cellRaw = componentCells
-        ? componentCells[i].cellRaw
+      const cellRaw = isolated
+        ? isolated.cellRaw
         : await sharp(data, {
             raw: { width: info.width, height: info.height, channels: 4 },
           })
@@ -937,7 +1229,7 @@ async function main() {
         rect.width,
         rect.height,
         tolerance,
-        { isJpeg }
+        { isJpeg, cleanWhiteHoles: whiteHoleSet.has(id) }
       );
 
       if (!result.bbox) {

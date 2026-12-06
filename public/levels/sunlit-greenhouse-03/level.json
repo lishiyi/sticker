@@ -1,0 +1,383 @@
+{
+  "id": "sunlit-greenhouse-03",
+  "name": "阳光玻璃花房",
+  "canvasWidth": 1024,
+  "canvasHeight": 764,
+  "baseImage": "bg.webp",
+  "silhouetteColor": "rgba(116, 108, 92, 0.34)",
+  "silhouetteStroke": "rgba(255, 252, 242, 0.78)",
+  "stickers": [
+    {
+      "id": "brick_planter_bed",
+      "name": "红砖砌筑室内花坛",
+      "image": "stickers/brick_planter_bed.webp",
+      "targetX": 696,
+      "targetY": 466,
+      "zIndex": 24,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "scale": 1,
+      "bakedScale": 0.432,
+      "flipX": true
+    },
+    {
+      "id": "butterfly_jars",
+      "name": "雏菊陶瓶与橘色蝴蝶",
+      "image": "stickers/butterfly_jars.webp",
+      "targetX": 338,
+      "targetY": 536,
+      "zIndex": 52,
+      "stage": 3,
+      "dependsOn": [
+        "stone_path_mat",
+        "rattan_chair"
+      ],
+      "snapRadius": 46,
+      "scale": 1,
+      "bakedScale": 0.1216
+    },
+    {
+      "id": "ceramic_birdbath",
+      "name": "蓝雀雕花陶瓷水浴盆",
+      "image": "stickers/ceramic_birdbath.webp",
+      "targetX": 794,
+      "targetY": 520,
+      "zIndex": 62,
+      "stage": 2,
+      "dependsOn": [
+        "brick_planter_bed"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.1848
+    },
+    {
+      "id": "citrus_tree",
+      "name": "挂果盆栽柠檬树",
+      "image": "stickers/citrus_tree.webp",
+      "targetX": 236,
+      "targetY": 440,
+      "zIndex": 26,
+      "stage": 2,
+      "dependsOn": [
+        "wooden_barrel"
+      ],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.391
+    },
+    {
+      "id": "fiddle_leaf_tree",
+      "name": "陶盆琴叶榕绿植",
+      "image": "stickers/fiddle_leaf_tree.webp",
+      "targetX": 504,
+      "targetY": 294,
+      "zIndex": 16,
+      "stage": 2,
+      "dependsOn": [
+        "tiered_plant_stand"
+      ],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.432
+    },
+    {
+      "id": "florist_character",
+      "name": "捧花草帽花房主人",
+      "image": "stickers/florist_character.webp",
+      "targetX": 326,
+      "targetY": 378,
+      "zIndex": 22,
+      "stage": 3,
+      "dependsOn": [
+        "potting_bench",
+        "tool_pegboard"
+      ],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.216
+    },
+    {
+      "id": "garden_wheelbarrow",
+      "name": "郁金香园艺手推车",
+      "image": "stickers/garden_wheelbarrow.webp",
+      "targetX": 658,
+      "targetY": 610,
+      "zIndex": 66,
+      "stage": 2,
+      "dependsOn": [
+        "ceramic_birdbath"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3864
+    },
+    {
+      "id": "glass_cloches",
+      "name": "玻璃钟罩嫩芽培育组",
+      "image": "stickers/glass_cloches.webp",
+      "targetX": 296,
+      "targetY": 418,
+      "zIndex": 33,
+      "stage": 3,
+      "dependsOn": [
+        "potting_bench"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.096
+    },
+    {
+      "id": "glass_terrarium",
+      "name": "黄铜玻璃微景观生态瓶",
+      "image": "stickers/glass_terrarium.webp",
+      "targetX": 362,
+      "targetY": 392,
+      "zIndex": 32,
+      "stage": 3,
+      "dependsOn": [
+        "potting_bench"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.1024
+    },
+    {
+      "id": "hanging_baskets",
+      "name": "花房顶梁垂吊花篮组",
+      "image": "stickers/hanging_baskets.webp",
+      "targetX": 402,
+      "targetY": 152,
+      "zIndex": 90,
+      "stage": 3,
+      "dependsOn": [
+        "potting_bench",
+        "tiered_plant_stand"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3528
+    },
+    {
+      "id": "lemonade_tray",
+      "name": "冰柠檬水木托盘",
+      "image": "stickers/lemonade_tray.webp",
+      "targetX": 470,
+      "targetY": 492,
+      "zIndex": 45,
+      "stage": 3,
+      "dependsOn": [
+        "mosaic_table"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.096
+    },
+    {
+      "id": "mosaic_table",
+      "name": "红陶马赛克小圆桌",
+      "image": "stickers/mosaic_table.webp",
+      "targetX": 470,
+      "targetY": 524,
+      "zIndex": 42,
+      "stage": 1,
+      "dependsOn": [
+        "stone_path_mat"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3696
+    },
+    {
+      "id": "napping_bunny",
+      "name": "蜷缩打盹垂耳小兔",
+      "image": "stickers/napping_bunny.webp",
+      "targetX": 558,
+      "targetY": 488,
+      "zIndex": 38,
+      "stage": 3,
+      "dependsOn": [
+        "wicker_loveseat"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.0992
+    },
+    {
+      "id": "potting_bench",
+      "name": "原木园艺换盆操作台",
+      "image": "stickers/potting_bench.webp",
+      "targetX": 330,
+      "targetY": 438,
+      "zIndex": 28,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "scale": 1,
+      "bakedScale": 0.552,
+      "flipX": true
+    },
+    {
+      "id": "rattan_chair",
+      "name": "编织靠背藤椅",
+      "image": "stickers/rattan_chair.webp",
+      "targetX": 408,
+      "targetY": 560,
+      "zIndex": 48,
+      "stage": 2,
+      "dependsOn": [
+        "stone_path_mat",
+        "mosaic_table"
+      ],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.3268
+    },
+    {
+      "id": "rose_bush",
+      "name": "繁盛粉橙玫瑰花丛",
+      "image": "stickers/rose_bush.webp",
+      "targetX": 694,
+      "targetY": 424,
+      "zIndex": 29,
+      "stage": 2,
+      "dependsOn": [
+        "brick_planter_bed"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3608
+    },
+    {
+      "id": "stone_path_mat",
+      "name": "编织椭圆草编地垫",
+      "image": "stickers/stone_path_mat.webp",
+      "targetX": 486,
+      "targetY": 524,
+      "zIndex": 10,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "scale": 1,
+      "bakedScale": 0.7208
+    },
+    {
+      "id": "sunhat_basket",
+      "name": "丝带雏菊手提花篮",
+      "image": "stickers/sunhat_basket.webp",
+      "targetX": 536,
+      "targetY": 588,
+      "zIndex": 55,
+      "stage": 3,
+      "dependsOn": [
+        "stone_path_mat",
+        "mosaic_table"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.1332
+    },
+    {
+      "id": "terracotta_pots_row",
+      "name": "多彩香草红陶盆组",
+      "image": "stickers/terracotta_pots_row.webp",
+      "targetX": 430,
+      "targetY": 354,
+      "zIndex": 21,
+      "stage": 2,
+      "dependsOn": [
+        "tiered_plant_stand"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.304
+    },
+    {
+      "id": "tiered_plant_stand",
+      "name": "铁艺四层阶梯花架",
+      "image": "stickers/tiered_plant_stand.webp",
+      "targetX": 426,
+      "targetY": 346,
+      "zIndex": 18,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "scale": 1,
+      "bakedScale": 0.4816,
+      "flipX": true
+    },
+    {
+      "id": "tool_pegboard",
+      "name": "实木园艺工具挂板",
+      "image": "stickers/tool_pegboard.webp",
+      "targetX": 274,
+      "targetY": 324,
+      "zIndex": 14,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.3276,
+      "flipX": true
+    },
+    {
+      "id": "watering_can",
+      "name": "锤纹紫铜长嘴洒水壶",
+      "image": "stickers/watering_can.webp",
+      "targetX": 398,
+      "targetY": 468,
+      "zIndex": 35,
+      "stage": 2,
+      "dependsOn": [
+        "potting_bench"
+      ],
+      "snapRadius": 46,
+      "scale": 1,
+      "bakedScale": 0.1628
+    },
+    {
+      "id": "wicker_loveseat",
+      "name": "藤编双人绿垫沙发",
+      "image": "stickers/wicker_loveseat.webp",
+      "targetX": 548,
+      "targetY": 484,
+      "zIndex": 34,
+      "stage": 1,
+      "dependsOn": [
+        "stone_path_mat"
+      ],
+      "snapRadius": 60,
+      "scale": 1,
+      "bakedScale": 0.4536
+    },
+    {
+      "id": "wood_crate_seeds",
+      "name": "种子包与鳞茎木箱",
+      "image": "stickers/wood_crate_seeds.webp",
+      "targetX": 278,
+      "targetY": 492,
+      "zIndex": 31,
+      "stage": 2,
+      "dependsOn": [
+        "potting_bench"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.196
+    },
+    {
+      "id": "wooden_barrel",
+      "name": "橡木铜龙头蓄水桶",
+      "image": "stickers/wooden_barrel.webp",
+      "targetX": 574,
+      "targetY": 350,
+      "zIndex": 20,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.336
+    }
+  ]
+}
