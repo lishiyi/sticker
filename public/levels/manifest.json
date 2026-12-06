@@ -7,5 +7,14 @@
     "configUrl": "cozy-cafe-01/level.json",
     "stickerCount": 25,
     "difficulty": 1
+  },
+  {
+    "id": "midnight-bookshop-02",
+    "name": "深夜阁楼书屋",
+    "subtitle": "月光、旧书与琥珀台灯",
+    "thumbnail": "midnight-bookshop-02/thumb.webp",
+    "configUrl": "midnight-bookshop-02/level.json",
+    "stickerCount": 25,
+    "difficulty": 2
   }
 ]

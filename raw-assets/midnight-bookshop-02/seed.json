@@ -1,0 +1,215 @@
+{
+  "id": "midnight-bookshop-02",
+  "name": "深夜阁楼书屋",
+  "silhouetteColor": "rgba(96, 86, 78, 0.36)",
+  "silhouetteStroke": "rgba(255, 250, 240, 0.78)",
+  "stickers": {
+    "persian_rug": {
+      "name": "波斯复古花纹大地毯",
+      "zIndex": 10,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "bakedScale": 0.78
+    },
+    "wall_clock": {
+      "name": "胡桃木复古挂钟",
+      "zIndex": 15,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 50,
+      "bakedScale": 0.34,
+      "flipX": true
+    },
+    "tall_bookcase_left": {
+      "name": "左墙拱顶高书柜",
+      "zIndex": 16,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "bakedScale": 0.56,
+      "flipX": true
+    },
+    "tall_bookcase_right": {
+      "name": "右墙双门高书柜",
+      "zIndex": 18,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "bakedScale": 0.48,
+      "flipX": true
+    },
+    "record_player_stand": {
+      "name": "黑胶唱片收纳柜",
+      "zIndex": 24,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "bakedScale": 0.34,
+      "flipX": true
+    },
+    "reading_armchair": {
+      "name": "墨绿皮质阅读扶手椅",
+      "zIndex": 30,
+      "stage": 1,
+      "dependsOn": ["persian_rug"],
+      "snapRadius": 55,
+      "bakedScale": 0.4
+    },
+    "coffee_table": {
+      "name": "雕花椭圆实木茶几",
+      "zIndex": 38,
+      "stage": 1,
+      "dependsOn": ["persian_rug"],
+      "snapRadius": 55,
+      "bakedScale": 0.36
+    },
+    "checkout_desk": {
+      "name": "黄铜包角实木收银台",
+      "zIndex": 48,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "bakedScale": 0.56
+    },
+    "books_set_left": {
+      "name": "精装典籍书排（左柜）",
+      "zIndex": 19,
+      "stage": 2,
+      "dependsOn": ["tall_bookcase_left"],
+      "snapRadius": 50,
+      "bakedScale": 0.24,
+      "flipX": true
+    },
+    "books_set_right": {
+      "name": "古籍与卷轴书组（右柜）",
+      "zIndex": 21,
+      "stage": 2,
+      "dependsOn": ["tall_bookcase_right"],
+      "snapRadius": 50,
+      "bakedScale": 0.2
+    },
+    "rolling_ladder": {
+      "name": "实木滑轨书架梯",
+      "zIndex": 22,
+      "stage": 2,
+      "dependsOn": ["tall_bookcase_left"],
+      "snapRadius": 52,
+      "bakedScale": 0.46,
+      "flipX": true
+    },
+    "turntable_vinyl": {
+      "name": "胡桃木复古黑胶唱机",
+      "zIndex": 26,
+      "stage": 2,
+      "dependsOn": ["record_player_stand"],
+      "snapRadius": 48,
+      "bakedScale": 0.22
+    },
+    "potted_fern": {
+      "name": "黄铜花架盆栽波士顿蕨",
+      "zIndex": 32,
+      "stage": 2,
+      "dependsOn": ["record_player_stand"],
+      "snapRadius": 50,
+      "bakedScale": 0.26
+    },
+    "vintage_globe": {
+      "name": "黄铜复古落地地球仪",
+      "zIndex": 34,
+      "stage": 2,
+      "dependsOn": ["tall_bookcase_left"],
+      "snapRadius": 50,
+      "bakedScale": 0.3
+    },
+    "floor_lamp": {
+      "name": "暖光褶皱灯罩落地灯",
+      "zIndex": 35,
+      "stage": 2,
+      "dependsOn": ["reading_armchair"],
+      "snapRadius": 50,
+      "bakedScale": 0.52,
+      "flipX": true
+    },
+    "wooden_stool": {
+      "name": "酒红丝绒雕花圆凳",
+      "zIndex": 44,
+      "stage": 2,
+      "dependsOn": ["persian_rug", "coffee_table"],
+      "snapRadius": 48,
+      "bakedScale": 0.26
+    },
+    "book_cart": {
+      "name": "黄铜滚轮移动书车",
+      "zIndex": 56,
+      "stage": 2,
+      "dependsOn": ["checkout_desk"],
+      "snapRadius": 55,
+      "bakedScale": 0.34
+    },
+    "owl_figurine": {
+      "name": "陶瓷猫头鹰摆件与暖烛",
+      "zIndex": 27,
+      "stage": 3,
+      "dependsOn": ["tall_bookcase_right", "books_set_right"],
+      "snapRadius": 45,
+      "bakedScale": 0.24
+    },
+    "telescope": {
+      "name": "黄铜三脚架观星望远镜",
+      "zIndex": 28,
+      "stage": 3,
+      "dependsOn": ["tall_bookcase_right"],
+      "snapRadius": 50,
+      "bakedScale": 0.44
+    },
+    "sleeping_dog": {
+      "name": "格子窝里打盹的小柯基",
+      "zIndex": 36,
+      "stage": 3,
+      "dependsOn": ["persian_rug", "reading_armchair"],
+      "snapRadius": 48,
+      "bakedScale": 0.34
+    },
+    "tea_and_book": {
+      "name": "红茶壶与摊开书本木盘",
+      "zIndex": 41,
+      "stage": 3,
+      "dependsOn": ["coffee_table"],
+      "snapRadius": 45,
+      "bakedScale": 0.28
+    },
+    "bookshop_owner": {
+      "name": "捧书戴眼镜的书店店主",
+      "zIndex": 42,
+      "stage": 3,
+      "dependsOn": ["checkout_desk"],
+      "snapRadius": 52,
+      "bakedScale": 0.46
+    },
+    "bankers_lamp": {
+      "name": "翡翠绿罩复古银行灯",
+      "zIndex": 52,
+      "stage": 3,
+      "dependsOn": ["checkout_desk"],
+      "snapRadius": 46,
+      "bakedScale": 0.32
+    },
+    "stack_of_letters": {
+      "name": "火漆信笺与羽毛蘸水笔",
+      "zIndex": 53,
+      "stage": 3,
+      "dependsOn": ["checkout_desk"],
+      "snapRadius": 46,
+      "bakedScale": 0.28
+    },
+    "star_string_lights": {
+      "name": "阁楼木梁星星串灯",
+      "zIndex": 90,
+      "stage": 3,
+      "dependsOn": ["checkout_desk", "bankers_lamp"],
+      "snapRadius": 55,
+      "bakedScale": 0.62
+    }
+  }
+}

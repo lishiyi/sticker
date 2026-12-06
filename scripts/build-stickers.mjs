@@ -24,12 +24,15 @@ const OUTLINE_PADDING = 10;
 const OUTLINE_BLUR_SIGMA = 5.2;
 const OUTLINE_ALPHA_THRESHOLD = 18;
 const GRID_COLUMNS = 5;
+const DEFAULT_WEBP_QUALITY = 90;
+const SUPPORTED_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
 
 function parseArgs(argv) {
   let levelId = null;
   let bakeScale = false;
   let rawRoot = path.join(REPO_ROOT, 'raw-assets');
   let outRoot = path.join(REPO_ROOT, 'public', 'levels');
+  let webpQuality = DEFAULT_WEBP_QUALITY;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -41,6 +44,12 @@ function parseArgs(argv) {
     } else if (arg === '--out-dir' && argv[i + 1]) {
       outRoot = path.resolve(argv[i + 1]);
       i += 1;
+    } else if (arg === '--quality' && argv[i + 1]) {
+      const parsed = Number(argv[i + 1]);
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) {
+        webpQuality = Math.round(parsed);
+      }
+      i += 1;
     } else if (!arg.startsWith('--') && !levelId) {
       levelId = arg;
     }
@@ -48,12 +57,12 @@ function parseArgs(argv) {
 
   if (!levelId) {
     console.error(
-      '用法: node scripts/build-stickers.mjs <level-id> [--bake-scale]'
+      '用法: node scripts/build-stickers.mjs <level-id> [--bake-scale] [--quality <1-100>]'
     );
     process.exit(1);
   }
 
-  return { levelId, bakeScale, rawRoot, outRoot };
+  return { levelId, bakeScale, rawRoot, outRoot, webpQuality };
 }
 
 async function fileExists(filePath) {
@@ -63,6 +72,43 @@ async function fileExists(filePath) {
   } catch {
     return false;
   }
+}
+
+function stripSupportedExt(fileName) {
+  const ext = path.extname(fileName).toLowerCase();
+  if (SUPPORTED_IMAGE_EXTS.includes(ext)) {
+    return fileName.slice(0, -ext.length);
+  }
+  return fileName;
+}
+
+/**
+ * 在指定目录中按优先级自动匹配 .png / .jpg / .jpeg / .webp 图像文件
+ */
+async function resolveImageFile(dir, baseNameOrFile) {
+  const directPath = path.join(dir, baseNameOrFile);
+  if (await fileExists(directPath)) {
+    return directPath;
+  }
+
+  let entries;
+  try {
+    entries = await fs.readdir(dir);
+  } catch {
+    return null;
+  }
+
+  const stemLower = stripSupportedExt(baseNameOrFile).toLowerCase();
+  const byLower = new Map(entries.map((entry) => [entry.toLowerCase(), entry]));
+
+  for (const ext of SUPPORTED_IMAGE_EXTS) {
+    const matched = byLower.get(`${stemLower}${ext}`);
+    if (matched) {
+      return path.join(dir, matched);
+    }
+  }
+
+  return null;
 }
 
 async function readJsonIfExists(filePath) {
@@ -104,14 +150,19 @@ function computeGridPosition(index, totalNew, canvasWidth, canvasHeight) {
  * 四周留白 10px → 提取 Alpha 通道经 blur(5.2) + threshold(18) 生成 8px 纯白实心描边底板 →
  * 原图叠于上方导出透明 WebP（quality: 90, alphaQuality: 100）。
  */
-async function bakeStickerPngToWebp(inputPngPath, outputWebpPath, bakedScale) {
+async function bakeStickerPngToWebp(
+  inputImagePath,
+  outputWebpPath,
+  bakedScale,
+  webpQuality = DEFAULT_WEBP_QUALITY
+) {
   const safeScale =
     typeof bakedScale === 'number' && Number.isFinite(bakedScale) && bakedScale > 0
       ? bakedScale
       : 1;
 
   // 1. 裁去透明冗余边
-  const trimmedResult = await sharp(inputPngPath)
+  const trimmedResult = await sharp(inputImagePath)
     .ensureAlpha()
     .trim()
     .png()
@@ -161,19 +212,19 @@ async function bakeStickerPngToWebp(inputPngPath, outputWebpPath, bakedScale) {
   // 4. 原图叠于纯白描边底板上方并导出透明 WebP
   await sharp(whiteOutlineBase)
     .composite([{ input: extendedResult.data, top: 0, left: 0 }])
-    .webp({ quality: 90, alphaQuality: 100 })
+    .webp({ quality: webpQuality, alphaQuality: 100 })
     .toFile(outputWebpPath);
 
   return { width: finalW, height: finalH };
 }
 
 async function main() {
-  const { levelId, bakeScale, rawRoot, outRoot } = parseArgs(
+  const { levelId, bakeScale, rawRoot, outRoot, webpQuality } = parseArgs(
     process.argv.slice(2)
   );
 
   const rawLevelDir = path.join(rawRoot, levelId);
-  const rawBgPath = path.join(rawLevelDir, 'bg.png');
+  const rawBgPath = await resolveImageFile(rawLevelDir, 'bg');
   const rawSeedPath = path.join(rawLevelDir, 'seed.json');
   const rawStickersDir = path.join(rawLevelDir, 'stickers');
 
@@ -183,8 +234,10 @@ async function main() {
   const outBgPath = path.join(outLevelDir, 'bg.webp');
   const outThumbPath = path.join(outLevelDir, 'thumb.webp');
 
-  if (!(await fileExists(rawBgPath))) {
-    console.error(`找不到底图原图: ${rawBgPath}`);
+  if (!rawBgPath) {
+    console.error(
+      `找不到底图原图: ${path.join(rawLevelDir, 'bg.{png,jpg,jpeg,webp}')}`
+    );
     process.exit(1);
   }
 
@@ -195,10 +248,10 @@ async function main() {
   const canvasWidth = bgMeta.width ?? 1600;
   const canvasHeight = bgMeta.height ?? 1200;
 
-  await sharp(rawBgPath).webp({ quality: 90 }).toFile(outBgPath);
+  await sharp(rawBgPath).webp({ quality: webpQuality }).toFile(outBgPath);
   await sharp(rawBgPath)
     .resize(400, 300, { fit: 'cover' })
-    .webp({ quality: 85 })
+    .webp({ quality: Math.min(85, webpQuality) })
     .toFile(outThumbPath);
 
   const seed = (await readJsonIfExists(rawSeedPath)) ?? {};
@@ -232,20 +285,24 @@ async function main() {
 
   const existingById = new Map(levelData.stickers.map((s) => [s.id, s]));
 
-  // 扫描原始 stickers/*.png
-  let pngFiles = [];
+  // 扫描原始 stickers/*.{png,jpg,jpeg,webp}（同名多格式按 SUPPORTED_IMAGE_EXTS 优先）
+  const rawStickerById = new Map();
   if (await fileExists(rawStickersDir)) {
     const entries = await fs.readdir(rawStickersDir);
-    pngFiles = entries
-      .filter((name) => name.toLowerCase().endsWith('.png'))
-      .sort((a, b) => a.localeCompare(b));
+    for (const fileName of entries) {
+      const ext = path.extname(fileName).toLowerCase();
+      const prio = SUPPORTED_IMAGE_EXTS.indexOf(ext);
+      if (prio === -1) continue;
+      const id = stripSupportedExt(fileName);
+      const prev = rawStickerById.get(id);
+      if (!prev || prio < prev.prio) {
+        rawStickerById.set(id, { id, fileName, prio });
+      }
+    }
   }
 
-  const newEntries = pngFiles
-    .map((fileName) => ({
-      fileName,
-      id: fileName.replace(/\.png$/i, ''),
-    }))
+  const newEntries = [...rawStickerById.values()]
+    .sort((a, b) => a.id.localeCompare(b.id))
     .filter((item) => !existingById.has(item.id));
 
   let bakedCount = 0;
@@ -254,9 +311,11 @@ async function main() {
   // 2. 处理已有贴纸：仅在 --bake-scale 时按幂等公式重烘焙，平时严格增量保护
   if (bakeScale) {
     for (const sticker of levelData.stickers) {
-      const rawPng = path.join(rawStickersDir, `${sticker.id}.png`);
-      if (!(await fileExists(rawPng))) {
-        console.warn(`[warn] 缺少原图，跳过重烘焙: ${rawPng}`);
+      const rawImagePath = await resolveImageFile(rawStickersDir, sticker.id);
+      if (!rawImagePath) {
+        console.warn(
+          `[warn] 缺少原图，跳过重烘焙: ${path.join(rawStickersDir, `${sticker.id}.{png,jpg,jpeg,webp}`)}`
+        );
         continue;
       }
 
@@ -275,7 +334,12 @@ async function main() {
       sticker.image = `stickers/${sticker.id}.webp`;
 
       const outWebp = path.join(outStickersDir, `${sticker.id}.webp`);
-      const size = await bakeStickerPngToWebp(rawPng, outWebp, nextBakedScale);
+      const size = await bakeStickerPngToWebp(
+        rawImagePath,
+        outWebp,
+        nextBakedScale,
+        webpQuality
+      );
       bakedCount += 1;
       console.log(
         `[bake-scale] ${sticker.id}: bakedScale=${nextBakedScale} -> ${size.width}x${size.height}`
@@ -294,9 +358,14 @@ async function main() {
         ? Number(seedMeta.bakedScale.toFixed(4))
         : 1;
 
-    const rawPng = path.join(rawStickersDir, fileName);
+    const rawImagePath = path.join(rawStickersDir, fileName);
     const outWebp = path.join(outStickersDir, `${id}.webp`);
-    const size = await bakeStickerPngToWebp(rawPng, outWebp, initialBakedScale);
+    const size = await bakeStickerPngToWebp(
+      rawImagePath,
+      outWebp,
+      initialBakedScale,
+      webpQuality
+    );
     const pos = computeGridPosition(
       i,
       newEntries.length,

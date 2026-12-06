@@ -1,0 +1,385 @@
+{
+  "id": "midnight-bookshop-02",
+  "name": "深夜阁楼书屋",
+  "canvasWidth": 1024,
+  "canvasHeight": 764,
+  "baseImage": "bg.webp",
+  "silhouetteColor": "rgba(96, 86, 78, 0.36)",
+  "silhouetteStroke": "rgba(255, 250, 240, 0.78)",
+  "stickers": [
+    {
+      "id": "bankers_lamp",
+      "name": "翡翠绿罩复古银行灯",
+      "image": "stickers/bankers_lamp.webp",
+      "targetX": 650,
+      "targetY": 498,
+      "zIndex": 52,
+      "stage": 3,
+      "dependsOn": [
+        "checkout_desk"
+      ],
+      "snapRadius": 46,
+      "scale": 1,
+      "bakedScale": 0.2624
+    },
+    {
+      "id": "book_cart",
+      "name": "黄铜滚轮移动书车",
+      "image": "stickers/book_cart.webp",
+      "targetX": 468,
+      "targetY": 598,
+      "zIndex": 56,
+      "stage": 2,
+      "dependsOn": [
+        "checkout_desk"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3128
+    },
+    {
+      "id": "books_set_left",
+      "name": "精装典籍书排（左柜）",
+      "image": "stickers/books_set_left.webp",
+      "targetX": 346,
+      "targetY": 318,
+      "zIndex": 19,
+      "stage": 2,
+      "dependsOn": [
+        "tall_bookcase_left"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.1584,
+      "flipX": true
+    },
+    {
+      "id": "books_set_right",
+      "name": "古籍与卷轴书组（右柜）",
+      "image": "stickers/books_set_right.webp",
+      "targetX": 514,
+      "targetY": 236,
+      "zIndex": 21,
+      "stage": 2,
+      "dependsOn": [
+        "tall_bookcase_right"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.132
+    },
+    {
+      "id": "bookshop_owner",
+      "name": "捧书戴眼镜的书店店主",
+      "image": "stickers/bookshop_owner.webp",
+      "targetX": 608,
+      "targetY": 484,
+      "zIndex": 42,
+      "stage": 3,
+      "dependsOn": [
+        "checkout_desk"
+      ],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.4232
+    },
+    {
+      "id": "checkout_desk",
+      "name": "黄铜包角实木收银台",
+      "image": "stickers/checkout_desk.webp",
+      "targetX": 616,
+      "targetY": 534,
+      "zIndex": 48,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "scale": 1,
+      "bakedScale": 0.504
+    },
+    {
+      "id": "coffee_table",
+      "name": "雕花椭圆实木茶几",
+      "image": "stickers/coffee_table.webp",
+      "targetX": 386,
+      "targetY": 482,
+      "zIndex": 38,
+      "stage": 1,
+      "dependsOn": [
+        "persian_rug"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.3384
+    },
+    {
+      "id": "floor_lamp",
+      "name": "暖光褶皱灯罩落地灯",
+      "image": "stickers/floor_lamp.webp",
+      "targetX": 506,
+      "targetY": 384,
+      "zIndex": 35,
+      "stage": 2,
+      "dependsOn": [
+        "reading_armchair"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.468,
+      "flipX": true
+    },
+    {
+      "id": "owl_figurine",
+      "name": "陶瓷猫头鹰摆件与暖烛",
+      "image": "stickers/owl_figurine.webp",
+      "targetX": 510,
+      "targetY": 168,
+      "zIndex": 27,
+      "stage": 3,
+      "dependsOn": [
+        "tall_bookcase_right",
+        "books_set_right"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.2064
+    },
+    {
+      "id": "persian_rug",
+      "name": "波斯复古花纹大地毯",
+      "image": "stickers/persian_rug.webp",
+      "targetX": 416,
+      "targetY": 474,
+      "zIndex": 10,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "scale": 1,
+      "bakedScale": 0.702
+    },
+    {
+      "id": "potted_fern",
+      "name": "黄铜花架盆栽波士顿蕨",
+      "image": "stickers/potted_fern.webp",
+      "targetX": 734,
+      "targetY": 520,
+      "zIndex": 32,
+      "stage": 2,
+      "dependsOn": [
+        "record_player_stand"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.2236
+    },
+    {
+      "id": "reading_armchair",
+      "name": "墨绿皮质阅读扶手椅",
+      "image": "stickers/reading_armchair.webp",
+      "targetX": 462,
+      "targetY": 422,
+      "zIndex": 30,
+      "stage": 1,
+      "dependsOn": [
+        "persian_rug"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.384
+    },
+    {
+      "id": "record_player_stand",
+      "name": "黑胶唱片收纳柜",
+      "image": "stickers/record_player_stand.webp",
+      "targetX": 766,
+      "targetY": 446,
+      "zIndex": 24,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.306,
+      "flipX": true
+    },
+    {
+      "id": "rolling_ladder",
+      "name": "实木滑轨书架梯",
+      "image": "stickers/rolling_ladder.webp",
+      "targetX": 386,
+      "targetY": 336,
+      "zIndex": 22,
+      "stage": 2,
+      "dependsOn": [
+        "tall_bookcase_left"
+      ],
+      "snapRadius": 52,
+      "scale": 1,
+      "bakedScale": 0.3864,
+      "flipX": true
+    },
+    {
+      "id": "sleeping_dog",
+      "name": "格子窝里打盹的小柯基",
+      "image": "stickers/sleeping_dog.webp",
+      "targetX": 458,
+      "targetY": 498,
+      "zIndex": 36,
+      "stage": 3,
+      "dependsOn": [
+        "persian_rug",
+        "reading_armchair"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.2992
+    },
+    {
+      "id": "stack_of_letters",
+      "name": "火漆信笺与羽毛蘸水笔",
+      "image": "stickers/stack_of_letters.webp",
+      "targetX": 594,
+      "targetY": 528,
+      "zIndex": 53,
+      "stage": 3,
+      "dependsOn": [
+        "checkout_desk"
+      ],
+      "snapRadius": 46,
+      "scale": 1,
+      "bakedScale": 0.2184
+    },
+    {
+      "id": "star_string_lights",
+      "name": "阁楼木梁星星串灯",
+      "image": "stickers/star_string_lights.webp",
+      "targetX": 688,
+      "targetY": 138,
+      "zIndex": 90,
+      "stage": 3,
+      "dependsOn": [
+        "checkout_desk",
+        "bankers_lamp"
+      ],
+      "snapRadius": 55,
+      "scale": 1,
+      "bakedScale": 0.6696
+    },
+    {
+      "id": "tall_bookcase_left",
+      "name": "左墙拱顶高书柜",
+      "image": "stickers/tall_bookcase_left.webp",
+      "targetX": 344,
+      "targetY": 306,
+      "zIndex": 16,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "scale": 1,
+      "bakedScale": 0.4928,
+      "flipX": true
+    },
+    {
+      "id": "tall_bookcase_right",
+      "name": "右墙双门高书柜",
+      "image": "stickers/tall_bookcase_right.webp",
+      "targetX": 516,
+      "targetY": 266,
+      "zIndex": 18,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "scale": 1,
+      "bakedScale": 0.4416,
+      "flipX": true
+    },
+    {
+      "id": "tea_and_book",
+      "name": "红茶壶与摊开书本木盘",
+      "image": "stickers/tea_and_book.webp",
+      "targetX": 386,
+      "targetY": 460,
+      "zIndex": 41,
+      "stage": 3,
+      "dependsOn": [
+        "coffee_table"
+      ],
+      "snapRadius": 45,
+      "scale": 1,
+      "bakedScale": 0.2184
+    },
+    {
+      "id": "telescope",
+      "name": "黄铜三脚架观星望远镜",
+      "image": "stickers/telescope.webp",
+      "targetX": 636,
+      "targetY": 386,
+      "zIndex": 28,
+      "stage": 3,
+      "dependsOn": [
+        "tall_bookcase_right"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.4136
+    },
+    {
+      "id": "turntable_vinyl",
+      "name": "胡桃木复古黑胶唱机",
+      "image": "stickers/turntable_vinyl.webp",
+      "targetX": 766,
+      "targetY": 394,
+      "zIndex": 26,
+      "stage": 2,
+      "dependsOn": [
+        "record_player_stand"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.1496
+    },
+    {
+      "id": "vintage_globe",
+      "name": "黄铜复古落地地球仪",
+      "image": "stickers/vintage_globe.webp",
+      "targetX": 234,
+      "targetY": 488,
+      "zIndex": 34,
+      "stage": 2,
+      "dependsOn": [
+        "tall_bookcase_left"
+      ],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.252
+    },
+    {
+      "id": "wall_clock",
+      "name": "胡桃木复古挂钟",
+      "image": "stickers/wall_clock.webp",
+      "targetX": 226,
+      "targetY": 374,
+      "zIndex": 15,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 50,
+      "scale": 1,
+      "bakedScale": 0.2652,
+      "flipX": true
+    },
+    {
+      "id": "wooden_stool",
+      "name": "酒红丝绒雕花圆凳",
+      "image": "stickers/wooden_stool.webp",
+      "targetX": 320,
+      "targetY": 508,
+      "zIndex": 44,
+      "stage": 2,
+      "dependsOn": [
+        "persian_rug",
+        "coffee_table"
+      ],
+      "snapRadius": 48,
+      "scale": 1,
+      "bakedScale": 0.2184
+    }
+  ]
+}
