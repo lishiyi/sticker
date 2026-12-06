@@ -20,15 +20,18 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 const DEFAULT_TOLERANCE = 35;
+const JPEG_DEFAULT_TOLERANCE = 40;
 const EDGE_WARN_MARGIN = 2;
+const SUPPORTED_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
 
 /**
  * 各关卡拼图的精确行列映射（行优先：从左到右、从上到下）
+ * file 支持写无扩展名基名（如 sheet_1_white）或含扩展名，脚本自动匹配 .png/.jpg/.jpeg/.webp
  */
 const LEVEL_SHEET_MAPS = {
   'cozy-cafe-01': [
     {
-      file: 'sheet_1_white.png',
+      file: 'sheet_1_white',
       cols: 3,
       rows: 2,
       ids: [
@@ -41,7 +44,7 @@ const LEVEL_SHEET_MAPS = {
       ],
     },
     {
-      file: 'sheet_2_white.png',
+      file: 'sheet_2_white',
       cols: 3,
       rows: 2,
       ids: [
@@ -54,7 +57,7 @@ const LEVEL_SHEET_MAPS = {
       ],
     },
     {
-      file: 'sheet_3_white.png',
+      file: 'sheet_3_white',
       cols: 2,
       rows: 2,
       ids: [
@@ -65,7 +68,7 @@ const LEVEL_SHEET_MAPS = {
       ],
     },
     {
-      file: 'sheet_4_gray.png',
+      file: 'sheet_4_gray',
       cols: 3,
       rows: 3,
       ids: [
@@ -81,12 +84,67 @@ const LEVEL_SHEET_MAPS = {
       ],
     },
   ],
+  'midnight-bookshop-02': [
+    {
+      file: 'sheet_1_white',
+      cols: 3,
+      rows: 2,
+      ids: [
+        'persian_rug',
+        'tall_bookcase_left',
+        'wall_clock',
+        'tall_bookcase_right',
+        'reading_armchair',
+        'checkout_desk',
+      ],
+    },
+    {
+      file: 'sheet_2_white',
+      cols: 3,
+      rows: 2,
+      ids: [
+        'coffee_table',
+        'rolling_ladder',
+        'vintage_globe',
+        'record_player_stand',
+        'book_cart',
+        'wooden_stool',
+      ],
+    },
+    {
+      file: 'sheet_3_white',
+      cols: 2,
+      rows: 2,
+      ids: [
+        'books_set_left',
+        'books_set_right',
+        'turntable_vinyl',
+        'potted_fern',
+      ],
+    },
+    {
+      file: 'sheet_4_gray',
+      cols: 3,
+      rows: 3,
+      ids: [
+        'bankers_lamp',
+        'floor_lamp',
+        'bookshop_owner',
+        'owl_figurine',
+        'tea_and_book',
+        'sleeping_dog',
+        'stack_of_letters',
+        'telescope',
+        'star_string_lights',
+      ],
+    },
+  ],
 };
 
 function parseArgs(argv) {
   let levelId = null;
   let rawRoot = path.join(REPO_ROOT, 'raw-assets');
-  let tolerance = DEFAULT_TOLERANCE;
+  let toleranceOverride = null;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -96,7 +154,7 @@ function parseArgs(argv) {
     } else if (arg === '--tolerance' && argv[i + 1]) {
       const parsed = Number(argv[i + 1]);
       if (Number.isFinite(parsed) && parsed > 0) {
-        tolerance = parsed;
+        toleranceOverride = parsed;
       }
       i += 1;
     } else if (!arg.startsWith('--') && !levelId) {
@@ -109,7 +167,47 @@ function parseArgs(argv) {
     process.exit(1);
   }
 
-  return { levelId, rawRoot, tolerance };
+  return { levelId, rawRoot, toleranceOverride };
+}
+
+function stripSupportedExt(fileName) {
+  const ext = path.extname(fileName).toLowerCase();
+  if (SUPPORTED_IMAGE_EXTS.includes(ext)) {
+    return fileName.slice(0, -ext.length);
+  }
+  return fileName;
+}
+
+/**
+ * 在指定目录中自动匹配 .png / .jpg / .jpeg / .webp 拼图文件
+ */
+async function resolveImageFile(dir, baseNameOrFile) {
+  const directPath = path.join(dir, baseNameOrFile);
+  try {
+    await fs.access(directPath);
+    return directPath;
+  } catch {
+    // 继续按多格式扩展名匹配
+  }
+
+  let entries;
+  try {
+    entries = await fs.readdir(dir);
+  } catch {
+    return null;
+  }
+
+  const stemLower = stripSupportedExt(baseNameOrFile).toLowerCase();
+  const byLower = new Map(entries.map((entry) => [entry.toLowerCase(), entry]));
+
+  for (const ext of SUPPORTED_IMAGE_EXTS) {
+    const matched = byLower.get(`${stemLower}${ext}`);
+    if (matched) {
+      return path.join(dir, matched);
+    }
+  }
+
+  return null;
 }
 
 function median(values) {
@@ -212,10 +310,11 @@ function findCleanCut(counts, nominal, minPos, maxPos) {
 }
 
 /**
- * 计算整张拼图的自适应单元矩形列表（行优先顺序）
+ * 计算整张拼图的自适应单元矩形列表（行优先顺序），同时统计切割线是否撞击前景像素
  */
 function computeCellRects(data, width, height, cols, rows, tolerance) {
   const [bgR, bgG, bgB] = sampleCornerBackground(data, width, height);
+  let cutCollisions = 0;
 
   // 1. 先按整图列投影寻找列分割线
   const colFgCounts = new Int32Array(width);
@@ -234,7 +333,9 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
     const nominal = Math.round((c * width) / cols);
     const minX = Math.max(colEdges[c - 1] + 20, nominal - colSearchR);
     const maxX = Math.min(width - 20, nominal + colSearchR);
-    colEdges.push(findCleanCut(colFgCounts, nominal, minX, maxX));
+    const cutX = findCleanCut(colFgCounts, nominal, minX, maxX);
+    cutCollisions += colFgCounts[cutX];
+    colEdges.push(cutX);
   }
   colEdges.push(width);
 
@@ -261,7 +362,9 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
       const nominal = Math.round((r * height) / rows);
       const minY = Math.max(rowEdges[r - 1] + 20, nominal - rowSearchR);
       const maxY = Math.min(height - 20, nominal + rowSearchR);
-      rowEdges.push(findCleanCut(rowFgCounts, nominal, minY, maxY));
+      const cutY = findCleanCut(rowFgCounts, nominal, minY, maxY);
+      cutCollisions += rowFgCounts[cutY];
+      rowEdges.push(cutY);
     }
     rowEdges.push(height);
     rowEdgesByCol.push(rowEdges);
@@ -286,7 +389,289 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
     }
   }
 
-  return rects;
+  return { rects, cutCollisions };
+}
+
+function bboxGapDist(a, b) {
+  const dx = Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
+  const dy = Math.max(0, a.y0 - b.y1, b.y0 - a.y1);
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * 当直切网格线与错落排布的前景贴纸相交时，改用整图连通分量聚类隔离每张贴纸，
+ * 并用背景色遮罩排除邻近贴纸像素，避免任何贴纸被误切或串入邻居。
+ */
+function extractCellsByComponents(data, width, height, cols, rows, tolerance) {
+  const expectedCount = cols * rows;
+  const total = width * height;
+  const [bgR, bgG, bgB] = sampleCornerBackground(data, width, height);
+
+  // 1. 整图四边 BFS 区分背景与前景
+  const isBg = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const tryBg = (x, y) => {
+    const p = y * width + x;
+    if (isBg[p]) return;
+    const idx = p * 4;
+    if (colorDist(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB) <= tolerance) {
+      isBg[p] = 1;
+      queue[tail++] = p;
+    }
+  };
+
+  for (let x = 0; x < width; x++) {
+    tryBg(x, 0);
+    tryBg(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    tryBg(0, y);
+    tryBg(width - 1, y);
+  }
+  while (head < tail) {
+    const p = queue[head++];
+    const x = p % width;
+    const y = (p - x) / width;
+    if (x > 0) tryBg(x - 1, y);
+    if (x + 1 < width) tryBg(x + 1, y);
+    if (y > 0) tryBg(x, y - 1);
+    if (y + 1 < height) tryBg(x, y + 1);
+  }
+
+  // 2. 提取所有前景 8-邻域连通分量
+  const compIdMap = new Int32Array(total).fill(-1);
+  const comps = [];
+  for (let start = 0; start < total; start++) {
+    if (isBg[start] || compIdMap[start] !== -1) continue;
+    const cid = comps.length;
+    let qh = 0;
+    let qt = 0;
+    compIdMap[start] = cid;
+    queue[qt++] = start;
+
+    let x0 = width;
+    let y0 = height;
+    let x1 = 0;
+    let y1 = 0;
+    while (qh < qt) {
+      const p = queue[qh++];
+      const x = p % width;
+      const y = (p - x) / width;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          if (nx < 0 || nx >= width) continue;
+          const np = ny * width + nx;
+          if (!isBg[np] && compIdMap[np] === -1) {
+            compIdMap[np] = cid;
+            queue[qt++] = np;
+          }
+        }
+      }
+    }
+
+    comps.push({
+      cid,
+      area: qt,
+      x0,
+      y0,
+      x1,
+      y1,
+      cx: (x0 + x1) / 2,
+      cy: (y0 + y1) / 2,
+    });
+  }
+
+  const validComps = comps.filter((c) => c.area > 40);
+  if (validComps.length < expectedCount) {
+    return null;
+  }
+
+  // 3. 取面积最大的 N 个作为主簇，其余附属小团块就近归并
+  validComps.sort((a, b) => b.area - a.area);
+  const clusters = validComps.slice(0, expectedCount).map((c) => ({
+    cids: new Set([c.cid]),
+    x0: c.x0,
+    y0: c.y0,
+    x1: c.x1,
+    y1: c.y1,
+    cx: c.cx,
+    cy: c.cy,
+  }));
+
+  for (const extra of validComps.slice(expectedCount)) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < clusters.length; i++) {
+      const d = bboxGapDist(extra, clusters[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const target = clusters[bestIdx];
+    target.cids.add(extra.cid);
+    target.x0 = Math.min(target.x0, extra.x0);
+    target.y0 = Math.min(target.y0, extra.y0);
+    target.x1 = Math.max(target.x1, extra.x1);
+    target.y1 = Math.max(target.y1, extra.y1);
+    target.cx = (target.x0 + target.x1) / 2;
+    target.cy = (target.y0 + target.y1) / 2;
+  }
+
+  // 4. 按行优先（先按 cy 分成 rows 组，再组内按 cx 排序）对齐到网格映射
+  clusters.sort((a, b) => a.cy - b.cy);
+  const ordered = [];
+  for (let r = 0; r < rows; r++) {
+    const rowSlice = clusters.slice(r * cols, (r + 1) * cols);
+    rowSlice.sort((a, b) => a.cx - b.cx);
+    ordered.push(...rowSlice);
+  }
+
+  // 5. 为每个簇提取带背景安全边距且隔离邻近前景的独立 RGBA 缓冲
+  const PAD = 8;
+  return ordered.map((cluster, idx) => {
+    const left = Math.max(0, cluster.x0 - PAD);
+    const top = Math.max(0, cluster.y0 - PAD);
+    const right = Math.min(width - 1, cluster.x1 + PAD);
+    const bottom = Math.min(height - 1, cluster.y1 + PAD);
+    const cellW = right - left + 1;
+    const cellH = bottom - top + 1;
+    const cellRaw = Buffer.alloc(cellW * cellH * 4);
+
+    for (let y = 0; y < cellH; y++) {
+      const sy = top + y;
+      for (let x = 0; x < cellW; x++) {
+        const sx = left + x;
+        const sp = sy * width + sx;
+        const cid = compIdMap[sp];
+        const dstIdx = (y * cellW + x) * 4;
+        if (cid === -1 || cluster.cids.has(cid)) {
+          const srcIdx = sp * 4;
+          cellRaw[dstIdx] = data[srcIdx];
+          cellRaw[dstIdx + 1] = data[srcIdx + 1];
+          cellRaw[dstIdx + 2] = data[srcIdx + 2];
+          cellRaw[dstIdx + 3] = 255;
+        } else {
+          // 属于其他贴纸的像素直接填为背景色，彻底杜绝串图
+          cellRaw[dstIdx] = bgR;
+          cellRaw[dstIdx + 1] = bgG;
+          cellRaw[dstIdx + 2] = bgB;
+          cellRaw[dstIdx + 3] = 255;
+        }
+      }
+    }
+
+    return {
+      rect: {
+        row: Math.floor(idx / cols),
+        col: idx % cols,
+        left,
+        top,
+        width: cellW,
+        height: cellH,
+      },
+      cellRaw,
+    };
+  });
+}
+
+/**
+ * 通过 8-邻域连通分量清理孤立前景噪点，避免 JPEG 压缩噪点在 8px 白描边外形成浮游杂点。
+ * - 当 mode === 'mask' 时，清理 isBgMask 中面积过小或低对比度的孤立前景小团块
+ * - 当 mode === 'alpha' 时，清理羽化后残留的孤立极小半透明噪点团块
+ */
+function cleanIsolatedSpeckles(
+  out,
+  isBgMask,
+  width,
+  height,
+  bgColor,
+  tolerance,
+  { isJpeg, mode }
+) {
+  const total = width * height;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  const [bgR, bgG, bgB] = bgColor;
+
+  const hardAreaLimit = isJpeg ? 20 : 8;
+  const faintAreaLimit = isJpeg ? 48 : 16;
+  const faintDistLimit = tolerance + 28;
+
+  let removedCount = 0;
+
+  for (let start = 0; start < total; start++) {
+    if (visited[start]) continue;
+    const isFg =
+      mode === 'mask' ? isBgMask[start] === 0 : out[start * 4 + 3] > 15;
+    if (!isFg) continue;
+
+    let head = 0;
+    let tail = 0;
+    visited[start] = 1;
+    queue[tail++] = start;
+
+    let maxDist = 0;
+
+    while (head < tail) {
+      const p = queue[head++];
+      const idx = p * 4;
+      const d = colorDist(out[idx], out[idx + 1], out[idx + 2], bgR, bgG, bgB);
+      if (d > maxDist) maxDist = d;
+
+      const x = p % width;
+      const y = (p - x) / width;
+
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          if (nx < 0 || nx >= width) continue;
+          const np = ny * width + nx;
+          if (visited[np]) continue;
+          const nFg =
+            mode === 'mask' ? isBgMask[np] === 0 : out[np * 4 + 3] > 15;
+          if (nFg) {
+            visited[np] = 1;
+            queue[tail++] = np;
+          }
+        }
+      }
+    }
+
+    const area = tail;
+    const isSpeckle =
+      area <= hardAreaLimit ||
+      (area <= faintAreaLimit && maxDist < faintDistLimit);
+
+    if (isSpeckle) {
+      for (let i = 0; i < tail; i++) {
+        const p = queue[i];
+        if (mode === 'mask') {
+          isBgMask[p] = 1;
+        } else {
+          out[p * 4 + 3] = 0;
+        }
+      }
+      removedCount += area;
+    }
+  }
+
+  return removedCount;
 }
 
 /**
@@ -294,9 +679,10 @@ function computeCellRects(data, width, height, cols, rows, tolerance) {
  * 1. 边角采样背景 RGB
  * 2. 四边向内 4-邻域 BFS 泛洪去底（RGB 欧氏距离 <= tolerance）
  * 3. 若为非浅色（如蓝灰）背景，顺带清理完全被封闭但明显属于背景色的细小孔洞（避免留蓝灰块）
- * 4. 1px 边界柔和抗锯齿 + 去底色溢色
+ * 4. 清理孤立压缩噪点团块（JPEG 强化）
+ * 5. 1px 边界柔和抗锯齿 + 去底色溢色 + 二次清理残余极小杂点
  */
-function removeCellBackground(rgba, width, height, tolerance) {
+function removeCellBackground(rgba, width, height, tolerance, { isJpeg = false } = {}) {
   const out = Buffer.from(rgba);
   const total = width * height;
   const [bgR, bgG, bgB] = sampleCornerBackground(out, width, height);
@@ -355,6 +741,12 @@ function removeCellBackground(rgba, width, height, tolerance) {
       }
     }
   }
+
+  // 清理孤立的前景压缩噪点（防止 JPEG 振铃在白描边外产生杂点）
+  cleanIsolatedSpeckles(out, isBgMask, width, height, [bgR, bgG, bgB], tolerance, {
+    isJpeg,
+    mode: 'mask',
+  });
 
   // 将所有背景像素 Alpha 置 0
   for (let p = 0; p < total; p++) {
@@ -415,6 +807,12 @@ function removeCellBackground(rgba, width, height, tolerance) {
     }
   }
 
+  // 二次清理羽化后可能残留的孤立极小半透明杂点（避免在描边扩张阶段放大为白点）
+  cleanIsolatedSpeckles(out, isBgMask, width, height, [bgR, bgG, bgB], tolerance, {
+    isJpeg,
+    mode: 'alpha',
+  });
+
   // 检测前景包围盒与贴边告警
   let minX = width;
   let minY = height;
@@ -451,7 +849,7 @@ function removeCellBackground(rgba, width, height, tolerance) {
 }
 
 async function main() {
-  const { levelId, rawRoot, tolerance } = parseArgs(process.argv.slice(2));
+  const { levelId, rawRoot, toleranceOverride } = parseArgs(process.argv.slice(2));
   const sheetSpecs = LEVEL_SHEET_MAPS[levelId];
 
   if (!sheetSpecs) {
@@ -468,19 +866,30 @@ async function main() {
   let warnCount = 0;
 
   for (const spec of sheetSpecs) {
-    const sheetPath = path.join(sheetsDir, spec.file);
+    const sheetPath = await resolveImageFile(sheetsDir, spec.file);
+    if (!sheetPath) {
+      throw new Error(
+        `找不到拼图文件: ${path.join(sheetsDir, `${stripSupportedExt(spec.file)}.{png,jpg,jpeg,webp}`)}`
+      );
+    }
+
     if (spec.ids.length !== spec.cols * spec.rows) {
       throw new Error(
         `${spec.file} 映射数量 (${spec.ids.length}) 与 ${spec.cols}x${spec.rows} 不一致`
       );
     }
 
+    const sheetExt = path.extname(sheetPath).toLowerCase();
+    const isJpeg = sheetExt === '.jpg' || sheetExt === '.jpeg';
+    const tolerance =
+      toleranceOverride ?? (isJpeg ? JPEG_DEFAULT_TOLERANCE : DEFAULT_TOLERANCE);
+
     const { data, info } = await sharp(sheetPath)
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
 
-    const rects = computeCellRects(
+    const { rects, cutCollisions } = computeCellRects(
       data,
       info.width,
       info.height,
@@ -489,31 +898,46 @@ async function main() {
       tolerance
     );
 
+    let componentCells = null;
+    if (cutCollisions > 0) {
+      componentCells = extractCellsByComponents(
+        data,
+        info.width,
+        info.height,
+        spec.cols,
+        spec.rows,
+        tolerance
+      );
+    }
+
     console.log(
-      `\n[sheet] ${spec.file} (${info.width}x${info.height}, ${spec.cols}列×${spec.rows}行)`
+      `\n[sheet] ${path.basename(sheetPath)} (${info.width}x${info.height}, ${spec.cols}列×${spec.rows}行, tol=${tolerance}${isJpeg ? ', jpeg-clean' : ''}${componentCells ? ', component-isolated' : ''})`
     );
 
     for (let i = 0; i < spec.ids.length; i++) {
       const id = spec.ids[i];
-      const rect = rects[i];
+      const rect = componentCells ? componentCells[i].rect : rects[i];
 
-      const cellRaw = await sharp(data, {
-        raw: { width: info.width, height: info.height, channels: 4 },
-      })
-        .extract({
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-        })
-        .raw()
-        .toBuffer();
+      const cellRaw = componentCells
+        ? componentCells[i].cellRaw
+        : await sharp(data, {
+            raw: { width: info.width, height: info.height, channels: 4 },
+          })
+            .extract({
+              left: rect.left,
+              top: rect.top,
+              width: rect.width,
+              height: rect.height,
+            })
+            .raw()
+            .toBuffer();
 
       const result = removeCellBackground(
         cellRaw,
         rect.width,
         rect.height,
-        tolerance
+        tolerance,
+        { isJpeg }
       );
 
       if (!result.bbox) {
