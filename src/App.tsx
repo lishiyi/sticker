@@ -9,6 +9,8 @@ import {
 } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   Download,
   Film,
   Image as ImageIcon,
@@ -40,6 +42,14 @@ const EditorPanel = lazy(() => import('./components/EditorPanel.tsx'));
 
 const HINT_COOLDOWN_SECONDS = 5;
 const FIRST_STEP_GUIDE_MS = 3000;
+const STAGE_UNLOCK_BANNER_MS = 1400;
+const COMPLETION_BANNER_DELAY_MS = 700;
+
+function formatStageUnlockMessage(stage: number): string {
+  if (stage === 2) return '✦ 阶段 2 解锁 · 细节陈设';
+  if (stage === 3) return '✦ 阶段 3 解锁 · 点睛收官';
+  return `✦ 阶段 ${stage} 解锁`;
+}
 
 interface FirstStepGuideCoords {
   startX: number;
@@ -93,6 +103,7 @@ export function App() {
     placedStickers,
     activeStickers,
     isComplete,
+    lastRunRecord,
     placeSticker,
     resetProgress,
     updateGlobalSettings,
@@ -114,6 +125,11 @@ export function App() {
 
   const [hintCooldown, setHintCooldown] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [stageUnlockBanner, setStageUnlockBanner] = useState<string | null>(
+    null
+  );
+  const [isCompletionDelaying, setIsCompletionDelaying] = useState(false);
+  const [isBannerCollapsed, setIsBannerCollapsed] = useState(false);
   const [firstStepGuide, setFirstStepGuide] =
     useState<FirstStepGuideCoords | null>(null);
   const [assetProgress, setAssetProgress] = useState<AssetLoadProgress>({
@@ -141,18 +157,52 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const stageSoundTimerRef = useRef<number | null>(null);
+  const stageBannerTimerRef = useRef<number | null>(null);
+  const completionBannerTimerRef = useRef<number | null>(null);
   const guideStartTimerRef = useRef<number | null>(null);
   const guideEndTimerRef = useRef<number | null>(null);
   const hasGuidedSessionRef = useRef(false);
 
-  // 切关时重置局部 UI 状态
+  const clearStageUnlockBanner = useCallback(() => {
+    if (stageBannerTimerRef.current !== null) {
+      window.clearTimeout(stageBannerTimerRef.current);
+      stageBannerTimerRef.current = null;
+    }
+    setStageUnlockBanner(null);
+  }, []);
+
+  const clearCompletionBannerTimer = useCallback(() => {
+    if (completionBannerTimerRef.current !== null) {
+      window.clearTimeout(completionBannerTimerRef.current);
+      completionBannerTimerRef.current = null;
+    }
+    setIsCompletionDelaying(false);
+  }, []);
+
+  const clearStageSoundTimer = useCallback(() => {
+    if (stageSoundTimerRef.current !== null) {
+      window.clearTimeout(stageSoundTimerRef.current);
+      stageSoundTimerRef.current = null;
+    }
+  }, []);
+
+  // 切关时重置局部 UI 状态并清理仪式定时器
   useEffect(() => {
     setSelectedStickerId(null);
     setEditorStageFilter('all');
     setPosterDataUrl(null);
     setIsTimelapsing(false);
+    setIsBannerCollapsed(false);
+    clearStageSoundTimer();
+    clearStageUnlockBanner();
+    clearCompletionBannerTimer();
     canvasRef.current?.stopTimelapse();
-  }, [level.id]);
+  }, [
+    level.id,
+    clearCompletionBannerTimer,
+    clearStageSoundTimer,
+    clearStageUnlockBanner,
+  ]);
 
   // 同步全局静音设置至 Web Audio 音效引擎
   useEffect(() => {
@@ -176,6 +226,12 @@ export function App() {
       }
       if (stageSoundTimerRef.current !== null) {
         window.clearTimeout(stageSoundTimerRef.current);
+      }
+      if (stageBannerTimerRef.current !== null) {
+        window.clearTimeout(stageBannerTimerRef.current);
+      }
+      if (completionBannerTimerRef.current !== null) {
+        window.clearTimeout(completionBannerTimerRef.current);
       }
       if (guideStartTimerRef.current !== null) {
         window.clearTimeout(guideStartTimerRef.current);
@@ -296,16 +352,35 @@ export function App() {
     canvasRef.current?.stopTimelapse();
     setIsTimelapsing(false);
     setPosterDataUrl(null);
+    setIsBannerCollapsed(false);
+    clearStageSoundTimer();
+    clearStageUnlockBanner();
+    clearCompletionBannerTimer();
     resetProgress();
-  }, [resetProgress]);
+  }, [
+    clearCompletionBannerTimer,
+    clearStageSoundTimer,
+    clearStageUnlockBanner,
+    resetProgress,
+  ]);
 
   const handleNextLevel = useCallback(() => {
     if (!nextLevel) return;
     canvasRef.current?.stopTimelapse();
     setIsTimelapsing(false);
     setPosterDataUrl(null);
+    setIsBannerCollapsed(false);
+    clearStageSoundTimer();
+    clearStageUnlockBanner();
+    clearCompletionBannerTimer();
     selectLevel(nextLevel.id);
-  }, [nextLevel, selectLevel]);
+  }, [
+    clearCompletionBannerTimer,
+    clearStageSoundTimer,
+    clearStageUnlockBanner,
+    nextLevel,
+    selectLevel,
+  ]);
 
   const handleHint = useCallback(() => {
     if (hintCooldown > 0 || activeStickers.length === 0) return;
@@ -415,7 +490,24 @@ export function App() {
           );
 
           if (remaining.length === 0) {
+            clearStageUnlockBanner();
             soundEngine.playComplete();
+            canvasRef.current?.resetView();
+            canvasRef.current?.playCelebrationConfetti();
+            const delayMs =
+              isE2E || prefersReducedMotion() ? 0 : COMPLETION_BANNER_DELAY_MS;
+            if (delayMs > 0) {
+              if (completionBannerTimerRef.current !== null) {
+                window.clearTimeout(completionBannerTimerRef.current);
+              }
+              setIsCompletionDelaying(true);
+              completionBannerTimerRef.current = window.setTimeout(() => {
+                completionBannerTimerRef.current = null;
+                setIsCompletionDelaying(false);
+              }, delayMs);
+            } else {
+              clearCompletionBannerTimer();
+            }
           } else {
             soundEngine.playSnap();
             const nextStage = remaining.reduce(
@@ -430,6 +522,15 @@ export function App() {
                 stageSoundTimerRef.current = null;
                 soundEngine.playStageUnlock();
               }, 120);
+
+              if (stageBannerTimerRef.current !== null) {
+                window.clearTimeout(stageBannerTimerRef.current);
+              }
+              setStageUnlockBanner(formatStageUnlockMessage(nextStage));
+              stageBannerTimerRef.current = window.setTimeout(() => {
+                stageBannerTimerRef.current = null;
+                setStageUnlockBanner(null);
+              }, STAGE_UNLOCK_BANNER_MS);
             }
           }
           return true;
@@ -442,7 +543,16 @@ export function App() {
       }
       return false;
     },
-    [currentStage, level.stickers, placedIdSet, placeSticker, showToast]
+    [
+      clearCompletionBannerTimer,
+      clearStageUnlockBanner,
+      currentStage,
+      isE2E,
+      level.stickers,
+      placedIdSet,
+      placeSticker,
+      showToast,
+    ]
   );
 
   const handleMoveSticker = useCallback(
@@ -634,6 +744,17 @@ export function App() {
         </div>
       )}
 
+      {mode === 'play' && stageUnlockBanner && (
+        <div
+          className="stage-unlock-banner"
+          data-testid="stage-unlock-banner"
+          role="status"
+          aria-live="polite"
+        >
+          {stageUnlockBanner}
+        </div>
+      )}
+
       {firstStepGuide && (
         <div className="first-step-guide" aria-hidden="true">
           <svg className="first-step-guide-svg">
@@ -696,69 +817,99 @@ export function App() {
         />
       )}
 
-      {mode === 'play' && isComplete && (
-        <div className="complete-banner" data-testid="complete-banner">
-          <div className="complete-title">造景完成！</div>
-          <div className="complete-meta">
-            共还原 {level.stickers.length} 张贴纸 · 用时{' '}
-            {formatElapsed(save.elapsedSeconds)}
-            {save.blindMode ? ' · 盲拼模式' : ''}
-          </div>
-          <div className="complete-actions">
+      {mode === 'play' &&
+        isComplete &&
+        !isCompletionDelaying &&
+        (isBannerCollapsed ? (
+          <button
+            type="button"
+            className="expand-banner-pill"
+            data-testid="btn-expand-banner"
+            onClick={() => setIsBannerCollapsed(false)}
+          >
+            <ChevronUp size={16} />
+            <span>查看通关卡片</span>
+          </button>
+        ) : (
+          <div className="complete-banner" data-testid="complete-banner">
             <button
               type="button"
-              className="secondary-btn"
-              data-testid="btn-timelapse"
-              onClick={handleTimelapse}
+              className="icon-btn complete-collapse-btn"
+              data-testid="btn-collapse-banner"
+              aria-label="收起通关卡片，欣赏完整场景"
+              title="收起通关卡片，欣赏完整场景"
+              onClick={() => setIsBannerCollapsed(true)}
             >
-              {isTimelapsing ? <Square size={15} /> : <Film size={15} />}
-              <span>{isTimelapsing ? '停止回放' : '延时回放'}</span>
+              <ChevronDown size={17} />
             </button>
-            <button
-              type="button"
-              className="secondary-btn"
-              data-testid="btn-poster"
-              disabled={isGeneratingPoster}
-              onClick={() => void handleGeneratePoster()}
-            >
-              <ImageIcon size={15} />
-              <span>{isGeneratingPoster ? '生成中…' : '纪念海报'}</span>
-            </button>
-            <button
-              type="button"
-              className={nextLevel ? 'secondary-btn' : 'primary-btn'}
-              onClick={handleResetProgress}
-            >
-              再玩一次
-            </button>
-            {nextLevel ? (
+            <div className="complete-title-row">
+              <div className="complete-title">造景完成！</div>
+              {lastRunRecord && (
+                <span className="record-badge" data-testid="record-badge">
+                  {lastRunRecord === 'first' ? '✦ 首次通关' : '★ 新纪录'}
+                </span>
+              )}
+            </div>
+            <div className="complete-meta">
+              共还原 {level.stickers.length} 张贴纸 · 用时{' '}
+              {formatElapsed(save.elapsedSeconds)}
+              {save.blindMode ? ' · 盲拼模式' : ''}
+            </div>
+            <div className="complete-actions">
               <button
                 type="button"
-                className="primary-btn next-level-btn"
-                data-testid="btn-next-level"
-                onClick={handleNextLevel}
+                className="secondary-btn"
+                data-testid="btn-timelapse"
+                onClick={handleTimelapse}
               >
-                <span className="next-level-label">
-                  下一关：{nextLevel.name}
-                </span>
-                <ArrowRight size={15} className="next-level-icon" />
+                {isTimelapsing ? <Square size={15} /> : <Film size={15} />}
+                <span>{isTimelapsing ? '停止回放' : '延时回放'}</span>
               </button>
-            ) : (
-              manifest.length > 1 && (
+              <button
+                type="button"
+                className="secondary-btn"
+                data-testid="btn-poster"
+                disabled={isGeneratingPoster}
+                onClick={() => void handleGeneratePoster()}
+              >
+                <ImageIcon size={15} />
+                <span>{isGeneratingPoster ? '生成中…' : '纪念海报'}</span>
+              </button>
+              <button
+                type="button"
+                className={nextLevel ? 'secondary-btn' : 'primary-btn'}
+                onClick={handleResetProgress}
+              >
+                再玩一次
+              </button>
+              {nextLevel ? (
                 <button
                   type="button"
-                  className="secondary-btn"
-                  data-testid="btn-more-levels"
-                  onClick={() => setIsLevelSelectorOpen(true)}
+                  className="primary-btn next-level-btn"
+                  data-testid="btn-next-level"
+                  onClick={handleNextLevel}
                 >
-                  <Layers size={15} />
-                  <span>选择其他关卡</span>
+                  <span className="next-level-label">
+                    下一关：{nextLevel.name}
+                  </span>
+                  <ArrowRight size={15} className="next-level-icon" />
                 </button>
-              )
-            )}
+              ) : (
+                manifest.length > 1 && (
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    data-testid="btn-more-levels"
+                    onClick={() => setIsLevelSelectorOpen(true)}
+                  >
+                    <Layers size={15} />
+                    <span>选择其他关卡</span>
+                  </button>
+                )
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        ))}
 
       {posterDataUrl && (
         <div

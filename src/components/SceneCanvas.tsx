@@ -24,7 +24,10 @@ import {
   DEFAULT_SILHOUETTE_STROKE,
   getOrCreateSilhouette,
 } from '../utils/silhouette.ts';
-import { spawnSnapParticles } from '../utils/particles.ts';
+import {
+  spawnCelebrationConfetti,
+  spawnSnapParticles,
+} from '../utils/particles.ts';
 import {
   BASE_IMAGE_ASSET_ID,
   TIER0_CONCURRENCY,
@@ -78,6 +81,7 @@ export interface SceneCanvasHandle {
   focusHint: (stickerId: string) => void;
   playTimelapse: (orderedPlacedIds: string[], onComplete?: () => void) => void;
   stopTimelapse: () => void;
+  playCelebrationConfetti: () => void;
   retryFailedAssets: () => void;
 }
 
@@ -864,6 +868,31 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       []
     );
 
+    const playCelebrationConfetti = useCallback(() => {
+      const fxLayer = fxLayerRef.current;
+      if (!fxLayer) return;
+      const reduced = prefersReducedMotion();
+      const e2e = latestPropsRef.current.isE2E;
+      if (reduced || e2e) return;
+
+      const { canvasWidth, canvasHeight } = latestPropsRef.current.level;
+      let finished = false;
+      let cleanupFn: (() => void) | null = null;
+      cleanupFn = spawnCelebrationConfetti(fxLayer, canvasWidth, canvasHeight, {
+        reducedMotion: reduced,
+        isE2E: e2e,
+        onAllFinished: () => {
+          finished = true;
+          if (cleanupFn) {
+            particleCleanupsRef.current.delete(cleanupFn);
+          }
+        },
+      });
+      if (!finished && cleanupFn) {
+        particleCleanupsRef.current.add(cleanupFn);
+      }
+    }, []);
+
     const stopTimelapse = useCallback(() => {
       for (const timerId of timelapseTimersRef.current) {
         window.clearTimeout(timerId);
@@ -1182,6 +1211,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         focusHint,
         playTimelapse,
         stopTimelapse,
+        playCelebrationConfetti,
         retryFailedAssets,
       }),
       [
@@ -1190,6 +1220,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         endStickerDrag,
         focusHint,
         getViewportTransform,
+        playCelebrationConfetti,
         playTimelapse,
         retryFailedAssets,
         shakeStickerNode,
