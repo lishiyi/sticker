@@ -1,0 +1,212 @@
+{
+  "id": "sunlit-greenhouse-03",
+  "name": "阳光玻璃花房",
+  "silhouetteColor": "rgba(116, 108, 92, 0.34)",
+  "silhouetteStroke": "rgba(255, 252, 242, 0.78)",
+  "stickers": {
+    "stone_path_mat": {
+      "name": "编织椭圆草编地垫",
+      "zIndex": 10,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "bakedScale": 0.68
+    },
+    "tool_pegboard": {
+      "name": "实木园艺工具挂板",
+      "zIndex": 14,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 50,
+      "bakedScale": 0.42,
+      "flipX": true
+    },
+    "tiered_plant_stand": {
+      "name": "铁艺四层阶梯花架",
+      "zIndex": 18,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "bakedScale": 0.56,
+      "flipX": true
+    },
+    "wooden_barrel": {
+      "name": "橡木铜龙头蓄水桶",
+      "zIndex": 20,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 52,
+      "bakedScale": 0.4
+    },
+    "brick_planter_bed": {
+      "name": "红砖砌筑室内花坛",
+      "zIndex": 24,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 60,
+      "bakedScale": 0.54,
+      "flipX": true
+    },
+    "potting_bench": {
+      "name": "原木园艺换盆操作台",
+      "zIndex": 28,
+      "stage": 1,
+      "dependsOn": [],
+      "snapRadius": 65,
+      "bakedScale": 0.6,
+      "flipX": true
+    },
+    "wicker_loveseat": {
+      "name": "藤编双人绿垫沙发",
+      "zIndex": 34,
+      "stage": 1,
+      "dependsOn": ["stone_path_mat"],
+      "snapRadius": 60,
+      "bakedScale": 0.54
+    },
+    "mosaic_table": {
+      "name": "红陶马赛克小圆桌",
+      "zIndex": 42,
+      "stage": 1,
+      "dependsOn": ["stone_path_mat"],
+      "snapRadius": 55,
+      "bakedScale": 0.44
+    },
+    "fiddle_leaf_tree": {
+      "name": "陶盆琴叶榕绿植",
+      "zIndex": 16,
+      "stage": 2,
+      "dependsOn": ["tiered_plant_stand"],
+      "snapRadius": 52,
+      "bakedScale": 0.48
+    },
+    "terracotta_pots_row": {
+      "name": "多彩香草红陶盆组",
+      "zIndex": 21,
+      "stage": 2,
+      "dependsOn": ["tiered_plant_stand"],
+      "snapRadius": 50,
+      "bakedScale": 0.4
+    },
+    "citrus_tree": {
+      "name": "挂果盆栽柠檬树",
+      "zIndex": 26,
+      "stage": 2,
+      "dependsOn": ["wooden_barrel"],
+      "snapRadius": 52,
+      "bakedScale": 0.46
+    },
+    "rose_bush": {
+      "name": "繁盛粉橙玫瑰花丛",
+      "zIndex": 29,
+      "stage": 2,
+      "dependsOn": ["brick_planter_bed"],
+      "snapRadius": 55,
+      "bakedScale": 0.44
+    },
+    "wood_crate_seeds": {
+      "name": "种子包与鳞茎木箱",
+      "zIndex": 31,
+      "stage": 2,
+      "dependsOn": ["potting_bench"],
+      "snapRadius": 48,
+      "bakedScale": 0.28
+    },
+    "watering_can": {
+      "name": "锤纹紫铜长嘴洒水壶",
+      "zIndex": 35,
+      "stage": 2,
+      "dependsOn": ["potting_bench"],
+      "snapRadius": 46,
+      "bakedScale": 0.22
+    },
+    "rattan_chair": {
+      "name": "编织靠背藤椅",
+      "zIndex": 48,
+      "stage": 2,
+      "dependsOn": ["stone_path_mat", "mosaic_table"],
+      "snapRadius": 52,
+      "bakedScale": 0.38
+    },
+    "ceramic_birdbath": {
+      "name": "蓝雀雕花陶瓷水浴盆",
+      "zIndex": 62,
+      "stage": 2,
+      "dependsOn": ["brick_planter_bed"],
+      "snapRadius": 50,
+      "bakedScale": 0.22
+    },
+    "garden_wheelbarrow": {
+      "name": "郁金香园艺手推车",
+      "zIndex": 66,
+      "stage": 2,
+      "dependsOn": ["ceramic_birdbath"],
+      "snapRadius": 55,
+      "bakedScale": 0.46
+    },
+    "florist_character": {
+      "name": "捧花草帽花房主人",
+      "zIndex": 22,
+      "stage": 3,
+      "dependsOn": ["potting_bench", "tool_pegboard"],
+      "snapRadius": 52,
+      "bakedScale": 0.24
+    },
+    "glass_terrarium": {
+      "name": "黄铜玻璃微景观生态瓶",
+      "zIndex": 32,
+      "stage": 3,
+      "dependsOn": ["potting_bench"],
+      "snapRadius": 45,
+      "bakedScale": 0.16
+    },
+    "glass_cloches": {
+      "name": "玻璃钟罩嫩芽培育组",
+      "zIndex": 33,
+      "stage": 3,
+      "dependsOn": ["potting_bench"],
+      "snapRadius": 45,
+      "bakedScale": 0.15
+    },
+    "napping_bunny": {
+      "name": "蜷缩打盹垂耳小兔",
+      "zIndex": 38,
+      "stage": 3,
+      "dependsOn": ["wicker_loveseat"],
+      "snapRadius": 45,
+      "bakedScale": 0.16
+    },
+    "lemonade_tray": {
+      "name": "冰柠檬水木托盘",
+      "zIndex": 45,
+      "stage": 3,
+      "dependsOn": ["mosaic_table"],
+      "snapRadius": 45,
+      "bakedScale": 0.16
+    },
+    "butterfly_jars": {
+      "name": "雏菊陶瓶与橘色蝴蝶",
+      "zIndex": 52,
+      "stage": 3,
+      "dependsOn": ["stone_path_mat", "rattan_chair"],
+      "snapRadius": 46,
+      "bakedScale": 0.16
+    },
+    "sunhat_basket": {
+      "name": "丝带雏菊手提花篮",
+      "zIndex": 55,
+      "stage": 3,
+      "dependsOn": ["stone_path_mat", "mosaic_table"],
+      "snapRadius": 48,
+      "bakedScale": 0.18
+    },
+    "hanging_baskets": {
+      "name": "花房顶梁垂吊花篮组",
+      "zIndex": 90,
+      "stage": 3,
+      "dependsOn": ["potting_bench", "tiered_plant_stand"],
+      "snapRadius": 55,
+      "bakedScale": 0.42
+    }
+  }
+}

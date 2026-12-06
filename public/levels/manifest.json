@@ -16,5 +16,14 @@
     "configUrl": "midnight-bookshop-02/level.json",
     "stickerCount": 25,
     "difficulty": 2
+  },
+  {
+    "id": "sunlit-greenhouse-03",
+    "name": "阳光玻璃花房",
+    "subtitle": "清晨微光与满室繁花",
+    "thumbnail": "sunlit-greenhouse-03/thumb.webp",
+    "configUrl": "sunlit-greenhouse-03/level.json",
+    "stickerCount": 25,
+    "difficulty": 3
   }
 ]
