@@ -374,6 +374,7 @@ body,
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  max-width: calc(100vw - 32px);
   padding: 16px 24px;
   border-radius: 20px;
   background: rgba(255, 248, 238, 0.96);
@@ -390,6 +391,7 @@ body,
 .complete-meta {
   font-size: 13px;
   color: #7c5e46;
+  text-align: center;
 }
 
 .primary-btn,
@@ -438,6 +440,22 @@ body,
   justify-content: center;
   gap: 8px;
   margin-top: 4px;
+  max-width: 100%;
+}
+
+.next-level-btn {
+  max-width: 100%;
+}
+
+.next-level-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-level-icon {
+  flex-shrink: 0;
 }
 
 .blind-pill {
