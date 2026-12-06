@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import {
+  ArrowRight,
   Download,
   Film,
   Image as ImageIcon,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { GameMode } from './types/level.ts';
 import { worldToScreen } from './utils/geometry.ts';
+import { getNextLevelItem } from './utils/levelNavigation.ts';
 import { soundEngine } from './utils/sound.ts';
 import { generatePosterDataUrl } from './utils/poster.ts';
 import { useLevelLoader } from './hooks/useLevelLoader.ts';
@@ -127,6 +129,11 @@ export function App() {
       manifest
         .filter((item) => item.id !== level.id)
         .map((item) => item.resolvedThumbnail),
+    [manifest, level.id]
+  );
+
+  const nextLevel = useMemo(
+    () => getNextLevelItem(manifest, level.id),
     [manifest, level.id]
   );
 
@@ -291,6 +298,14 @@ export function App() {
     setPosterDataUrl(null);
     resetProgress();
   }, [resetProgress]);
+
+  const handleNextLevel = useCallback(() => {
+    if (!nextLevel) return;
+    canvasRef.current?.stopTimelapse();
+    setIsTimelapsing(false);
+    setPosterDataUrl(null);
+    selectLevel(nextLevel.id);
+  }, [nextLevel, selectLevel]);
 
   const handleHint = useCallback(() => {
     if (hintCooldown > 0 || activeStickers.length === 0) return;
@@ -711,11 +726,36 @@ export function App() {
             </button>
             <button
               type="button"
-              className="primary-btn"
+              className={nextLevel ? 'secondary-btn' : 'primary-btn'}
               onClick={handleResetProgress}
             >
               再玩一次
             </button>
+            {nextLevel ? (
+              <button
+                type="button"
+                className="primary-btn next-level-btn"
+                data-testid="btn-next-level"
+                onClick={handleNextLevel}
+              >
+                <span className="next-level-label">
+                  下一关：{nextLevel.name}
+                </span>
+                <ArrowRight size={15} className="next-level-icon" />
+              </button>
+            ) : (
+              manifest.length > 1 && (
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  data-testid="btn-more-levels"
+                  onClick={() => setIsLevelSelectorOpen(true)}
+                >
+                  <Layers size={15} />
+                  <span>选择其他关卡</span>
+                </button>
+              )
+            )}
           </div>
         </div>
       )}
