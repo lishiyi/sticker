@@ -12,10 +12,12 @@ import {
   computeFitViewport,
   computePortraitFocusViewport,
   computePreviewSize,
+  computeViewportInsets,
   getEffectiveSnapRadius,
   isSnapHit,
   screenToWorld,
   worldToScreen,
+  type ViewportInsets,
   type ViewportTransform,
   type WorldBox,
 } from '../utils/geometry.ts';
@@ -39,8 +41,6 @@ import {
 
 const HIGHLIGHT_SILHOUETTE_COLOR = 'rgba(242, 184, 75, 0.44)';
 const HIGHLIGHT_SILHOUETTE_STROKE = 'rgba(255, 255, 255, 0.98)';
-const EDGE_PAN_ZONE = 64;
-const EDGE_PAN_BOTTOM_ZONE = 110;
 const EDGE_PAN_MAX_SPEED = 420; // px/sec
 
 export interface DropStickerResult {
@@ -58,6 +58,7 @@ export interface AssetLoadProgress {
 
 export interface SceneCanvasHandle {
   resetView: () => void;
+  zoomBy: (factor: number) => void;
   getViewportTransform: () => ViewportTransform | null;
   getStageScale: () => number;
   getStickerNaturalSize: (
@@ -96,6 +97,7 @@ export interface SceneCanvasProps {
   otherThumbnails?: readonly string[];
   selectedStickerId?: string | null;
   editorStageFilter?: number | 'all';
+  hasOpenEditorPanel?: boolean;
   onSelectSticker?: (stickerId: string | null) => void;
   onMoveSticker?: (stickerId: string, targetX: number, targetY: number) => void;
   onAssetLoadProgress?: (progress: AssetLoadProgress) => void;
@@ -126,6 +128,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       otherThumbnails,
       selectedStickerId,
       editorStageFilter = 'all',
+      hasOpenEditorPanel = true,
       onSelectSticker,
       onMoveSticker,
       onAssetLoadProgress,
@@ -187,6 +190,10 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       ids: new Set(placedIdSet),
     });
 
+    const lastContainerSizeRef = useRef<{ width: number; height: number } | null>(
+      null
+    );
+
     const latestPropsRef = useRef({
       level,
       mode,
@@ -198,6 +205,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       otherThumbnails,
       selectedStickerId,
       editorStageFilter,
+      hasOpenEditorPanel,
       onSelectSticker,
       onMoveSticker,
       onAssetLoadProgress,
@@ -213,10 +221,27 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       otherThumbnails,
       selectedStickerId,
       editorStageFilter,
+      hasOpenEditorPanel,
       onSelectSticker,
       onMoveSticker,
       onAssetLoadProgress,
     };
+
+    const getActiveViewportInsets = useCallback(
+      (containerW: number, containerH: number): ViewportInsets => {
+        const {
+          mode: curMode,
+          activeStickers: curActive,
+          hasOpenEditorPanel: editorOpen,
+        } = latestPropsRef.current;
+        return computeViewportInsets(containerW, containerH, {
+          mode: curMode,
+          hasTray: curMode === 'play' && curActive.length > 0,
+          hasOpenEditorPanel: curMode === 'editor' && Boolean(editorOpen),
+        });
+      },
+      []
+    );
 
     const clampStagePosition = useCallback(
       (x: number, y: number, scale: number): { x: number; y: number } => {
@@ -446,32 +471,45 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         const container = containerRef.current;
         if (!container) return { vx: 0, vy: 0 };
         const rect = container.getBoundingClientRect();
+        const insets = getActiveViewportInsets(rect.width, rect.height);
+        const edgeZoneX = Math.min(56, Math.max(32, rect.width * 0.11));
+        const edgeZoneTop = Math.min(72, Math.max(44, insets.top + 10));
+        const edgeZoneBottom = Math.min(
+          140,
+          Math.max(84, insets.bottom + 10)
+        );
         const localX = clientX - rect.left;
         const localY = clientY - rect.top;
 
         let vx = 0;
         let vy = 0;
 
-        if (localX < EDGE_PAN_ZONE) {
-          const factor = Math.min(1, Math.max(0, (EDGE_PAN_ZONE - localX) / EDGE_PAN_ZONE));
-          vx = EDGE_PAN_MAX_SPEED * factor;
-        } else if (localX > rect.width - EDGE_PAN_ZONE) {
+        if (localX < edgeZoneX) {
           const factor = Math.min(
             1,
-            Math.max(0, (localX - (rect.width - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE)
+            Math.max(0, (edgeZoneX - localX) / edgeZoneX)
+          );
+          vx = EDGE_PAN_MAX_SPEED * factor;
+        } else if (localX > rect.width - edgeZoneX) {
+          const factor = Math.min(
+            1,
+            Math.max(0, (localX - (rect.width - edgeZoneX)) / edgeZoneX)
           );
           vx = -EDGE_PAN_MAX_SPEED * factor;
         }
 
-        if (localY < EDGE_PAN_ZONE) {
-          const factor = Math.min(1, Math.max(0, (EDGE_PAN_ZONE - localY) / EDGE_PAN_ZONE));
+        if (localY < edgeZoneTop) {
+          const factor = Math.min(
+            1,
+            Math.max(0, (edgeZoneTop - localY) / edgeZoneTop)
+          );
           vy = EDGE_PAN_MAX_SPEED * factor;
-        } else if (localY > rect.height - EDGE_PAN_BOTTOM_ZONE) {
+        } else if (localY > rect.height - edgeZoneBottom) {
           const factor = Math.min(
             1,
             Math.max(
               0,
-              (localY - (rect.height - EDGE_PAN_BOTTOM_ZONE)) / EDGE_PAN_BOTTOM_ZONE
+              (localY - (rect.height - edgeZoneBottom)) / edgeZoneBottom
             )
           );
           vy = -EDGE_PAN_MAX_SPEED * factor;
@@ -479,7 +517,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
 
         return { vx, vy };
       },
-      []
+      [getActiveViewportInsets]
     );
 
     const runEdgePanLoop = useCallback(
@@ -594,28 +632,44 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         const containerW = container.clientWidth || window.innerWidth;
         const containerH = container.clientHeight || window.innerHeight;
         const { level: curLevel, isE2E: e2e } = latestPropsRef.current;
+        const insets = getActiveViewportInsets(containerW, containerH);
 
         const fit = computeFitViewport(
           containerW,
           containerH,
           curLevel.canvasWidth,
-          curLevel.canvasHeight
+          curLevel.canvasHeight,
+          0.9,
+          insets
         );
         viewportBoundsRef.current = {
           minScale: fit.minScale,
           maxScale: fit.maxScale,
         };
 
-        const target =
+        const rawTarget =
           usePortraitFocus && containerW < containerH
             ? computePortraitFocusViewport(
                 containerW,
                 containerH,
                 curLevel.canvasWidth,
                 curLevel.canvasHeight,
-                getFocusBox()
+                getFocusBox(),
+                insets.top,
+                insets.bottom
               )
             : { scale: fit.fitScale, x: fit.x, y: fit.y };
+
+        const clampedPos = clampStagePosition(
+          rawTarget.x,
+          rawTarget.y,
+          rawTarget.scale
+        );
+        const target = {
+          scale: rawTarget.scale,
+          x: clampedPos.x,
+          y: clampedPos.y,
+        };
 
         if (tweenRef.current) {
           tweenRef.current.destroy();
@@ -643,7 +697,66 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
           stage.batchDraw();
         }
       },
-      [getFocusBox]
+      [clampStagePosition, getActiveViewportInsets, getFocusBox]
+    );
+
+    const zoomBy = useCallback(
+      (factor: number) => {
+        const stage = stageRef.current;
+        const container = containerRef.current;
+        if (!stage || !container || isStickerDraggingRef.current) return;
+
+        const containerW = container.clientWidth || window.innerWidth;
+        const containerH = container.clientHeight || window.innerHeight;
+        const insets = getActiveViewportInsets(containerW, containerH);
+        const anchorX = insets.left + (containerW - insets.left - insets.right) / 2;
+        const anchorY = insets.top + (containerH - insets.top - insets.bottom) / 2;
+
+        const oldScale = stage.scaleX();
+        const { minScale, maxScale } = viewportBoundsRef.current;
+        const nextScale = Math.max(
+          minScale,
+          Math.min(maxScale, oldScale * factor)
+        );
+        if (Math.abs(nextScale - oldScale) < 0.001) return;
+
+        const worldCenter = {
+          x: (anchorX - stage.x()) / oldScale,
+          y: (anchorY - stage.y()) / oldScale,
+        };
+        const clamped = clampStagePosition(
+          anchorX - worldCenter.x * nextScale,
+          anchorY - worldCenter.y * nextScale,
+          nextScale
+        );
+
+        if (tweenRef.current) {
+          tweenRef.current.destroy();
+          tweenRef.current = null;
+        }
+
+        const { isE2E: e2e } = latestPropsRef.current;
+        if (!e2e && !prefersReducedMotion()) {
+          tweenRef.current = new Konva.Tween({
+            node: stage,
+            duration: 0.18,
+            easing: Konva.Easings.EaseOut,
+            x: clamped.x,
+            y: clamped.y,
+            scaleX: nextScale,
+            scaleY: nextScale,
+            onFinish: () => {
+              tweenRef.current = null;
+            },
+          });
+          tweenRef.current.play();
+        } else {
+          stage.position(clamped);
+          stage.scale({ x: nextScale, y: nextScale });
+          stage.batchDraw();
+        }
+      },
+      [clampStagePosition, getActiveViewportInsets]
     );
 
     const focusHint = useCallback(
@@ -661,14 +774,17 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
 
         stopHintAnimation();
 
-        // 1. 镜头平滑居中聚焦至目标贴纸
+        // 1. 镜头平滑居中聚焦至目标贴纸（基于安全可用区中心，避免被 HUD/托盘遮挡）
         const containerW = container.clientWidth || window.innerWidth;
         const containerH = container.clientHeight || window.innerHeight;
+        const insets = getActiveViewportInsets(containerW, containerH);
         const fit = computeFitViewport(
           containerW,
           containerH,
           curLevel.canvasWidth,
-          curLevel.canvasHeight
+          curLevel.canvasHeight,
+          0.9,
+          insets
         );
         const targetScale = Math.max(
           fit.minScale,
@@ -677,9 +793,12 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
             Math.max(stage.scaleX(), Math.min(fit.fitScale * 1.55, 1.35))
           )
         );
-        const targetCenterY = Math.max(80, (containerH - 96) / 2);
+        const targetCenterX =
+          insets.left + (containerW - insets.left - insets.right) / 2;
+        const targetCenterY =
+          insets.top + (containerH - insets.top - insets.bottom) / 2;
         const clamped = clampStagePosition(
-          containerW / 2 - sticker.targetX * targetScale,
+          targetCenterX - sticker.targetX * targetScale,
           targetCenterY - sticker.targetY * targetScale,
           targetScale
         );
@@ -777,7 +896,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         hintStateRef.current = { stickerId, tween: null, timerId: null };
         runPulse(true);
       },
-      [clampStagePosition, stopHintAnimation]
+      [clampStagePosition, getActiveViewportInsets, stopHintAnimation]
     );
 
     const beginStickerDrag = useCallback((_stickerId: string) => {
@@ -1146,6 +1265,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         resetView: () => {
           applyInitialOrResetViewport(true, false);
         },
+        zoomBy,
         getViewportTransform,
         getStageScale: () => stageRef.current?.scaleX() ?? 1,
         getStickerNaturalSize: (stickerId: string) => {
@@ -1226,6 +1346,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         shakeStickerNode,
         stopTimelapse,
         updateStickerDrag,
+        zoomBy,
       ]
     );
 
@@ -1234,12 +1355,19 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       const container = containerRef.current;
       if (!container) return;
 
+      const initW = container.clientWidth || window.innerWidth;
+      const initH = container.clientHeight || window.innerHeight;
+      lastContainerSizeRef.current = { width: initW, height: initH };
+
       const stage = new Konva.Stage({
         container,
-        width: container.clientWidth || window.innerWidth,
-        height: container.clientHeight || window.innerHeight,
+        width: initW,
+        height: initH,
         draggable: true,
       });
+      stage.dragBoundFunc((pos) =>
+        clampStagePosition(pos.x, pos.y, stage.scaleX())
+      );
 
       const baseLayer = new Konva.Layer({ listening: false });
       const stickersLayer = new Konva.Layer();
@@ -1256,7 +1384,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       fxLayerRef.current = fxLayer;
       editorOverlayGroupRef.current = editorOverlayGroup;
 
-      // 滚轮以指针为中心缩放
+      // 滚轮以指针为中心缩放（附带边界钳制）
       const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
         e.evt.preventDefault();
         if (isStickerDraggingRef.current) return;
@@ -1276,11 +1404,13 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
           y: (pointer.y - stage.y()) / oldScale,
         };
 
+        const clamped = clampStagePosition(
+          pointer.x - mousePointTo.x * nextScale,
+          pointer.y - mousePointTo.y * nextScale,
+          nextScale
+        );
         stage.scale({ x: nextScale, y: nextScale });
-        stage.position({
-          x: pointer.x - mousePointTo.x * nextScale,
-          y: pointer.y - mousePointTo.y * nextScale,
-        });
+        stage.position(clamped);
         stage.batchDraw();
       };
 
@@ -1305,6 +1435,13 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       stage.on('wheel', handleWheel);
       stage.on('dblclick dbltap', handleDblClick);
       stage.on('click tap', handleStageClick);
+
+      // 拦截 iOS / iPadOS Safari 原生网页级双指缩放手势，确保全部交给画布处理
+      const preventSafariGesture = (ev: Event) => {
+        if (ev.cancelable) {
+          ev.preventDefault();
+        }
+      };
 
       // 双指捏合缩放 + 双指平移（与托盘拖拽严格互斥）
       let lastPinchCenter: { x: number; y: number } | null = null;
@@ -1406,24 +1543,72 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       container.addEventListener('touchmove', handleTouchMove, { passive: false });
       container.addEventListener('touchend', handleTouchEnd, { passive: true });
       container.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+      container.addEventListener('gesturestart', preventSafariGesture, {
+        passive: false,
+      });
+      container.addEventListener('gesturechange', preventSafariGesture, {
+        passive: false,
+      });
 
       const resizeObserver = new ResizeObserver(() => {
         const w = container.clientWidth;
         const h = container.clientHeight;
         if (w <= 0 || h <= 0) return;
+
+        const prev = lastContainerSizeRef.current;
+        lastContainerSizeRef.current = { width: w, height: h };
         stage.size({ width: w, height: h });
+
         const curLevel = latestPropsRef.current.level;
+        const insets = getActiveViewportInsets(w, h);
         const fit = computeFitViewport(
           w,
           h,
           curLevel.canvasWidth,
-          curLevel.canvasHeight
+          curLevel.canvasHeight,
+          0.9,
+          insets
         );
         viewportBoundsRef.current = {
           minScale: fit.minScale,
           maxScale: fit.maxScale,
         };
-        if (stage.scaleX() < fit.minScale) {
+
+        if (!hasInitialFitRef.current) {
+          stage.batchDraw();
+          return;
+        }
+
+        const orientationFlipped =
+          prev !== null && prev.width < prev.height !== w < h;
+        const majorResize =
+          prev !== null &&
+          (Math.abs(w - prev.width) / Math.max(1, prev.width) > 0.22 ||
+            Math.abs(h - prev.height) / Math.max(1, prev.height) > 0.22);
+
+        // 手机/平板横竖屏切换或 iPad 分屏大幅改变视口时，自动重新居中适配
+        if (orientationFlipped || majorResize) {
+          applyInitialOrResetViewport(false, true);
+          return;
+        }
+
+        // 轻量高度变化（如手机浏览器地址栏收起/展开）：保持当前视口中心世界点并钳制边界
+        const oldScale = stage.scaleX();
+        const clampedScale = Math.max(
+          fit.minScale,
+          Math.min(fit.maxScale, oldScale)
+        );
+        if (prev) {
+          const prevCenterWorldX = (prev.width / 2 - stage.x()) / oldScale;
+          const prevCenterWorldY = (prev.height / 2 - stage.y()) / oldScale;
+          const clampedPos = clampStagePosition(
+            w / 2 - prevCenterWorldX * clampedScale,
+            h / 2 - prevCenterWorldY * clampedScale,
+            clampedScale
+          );
+          stage.scale({ x: clampedScale, y: clampedScale });
+          stage.position(clampedPos);
+        } else if (oldScale < fit.minScale) {
           stage.scale({ x: fit.fitScale, y: fit.fitScale });
           stage.position({ x: fit.x, y: fit.y });
         }
@@ -1436,6 +1621,8 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         container.removeEventListener('touchmove', handleTouchMove);
         container.removeEventListener('touchend', handleTouchEnd);
         container.removeEventListener('touchcancel', handleTouchEnd);
+        container.removeEventListener('gesturestart', preventSafariGesture);
+        container.removeEventListener('gesturechange', preventSafariGesture);
         resizeObserver.disconnect();
 
         // 卸载时彻底取消边缘滚屏 rAF、晃动 rAF、提示脉冲、延时回放、粒子与补间
@@ -1484,6 +1671,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       applyInitialOrResetViewport,
       cancelEdgePan,
       clampStagePosition,
+      getActiveViewportInsets,
       stopHintAnimation,
       stopTimelapse,
     ]);
