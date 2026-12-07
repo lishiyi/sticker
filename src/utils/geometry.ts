@@ -60,7 +60,7 @@ export function computeViewportInsets(
     };
   }
 
-  // 竖屏手机或窄屏窗口：编辑器以底部抽屉展示
+  // 竖屏手机或窄屏窗口：编辑器以紧凑分页底部抽屉展示，为画布留出充足视野
   if (w < 768) {
     const isBottomEditor =
       options.mode === 'editor' && options.hasOpenEditorPanel;
@@ -74,7 +74,7 @@ export function computeViewportInsets(
             ? 122
             : 132
           : isBottomEditor
-            ? Math.round(h * 0.44)
+            ? Math.min(290, Math.round(h * 0.35))
             : 22,
       left: isPhone ? 12 : 18,
     };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -8,10 +8,21 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
+  FlipHorizontal2,
+  Layers,
+  LocateFixed,
+  Minus,
+  Move,
+  Plus,
+  Share2,
   SlidersHorizontal,
+  Wrench,
 } from 'lucide-react';
 import type { LevelConfig, StickerDef } from '../types/level.ts';
 import {
@@ -27,16 +38,25 @@ export interface EditorPanelProps {
   selectedStickerId: string | null;
   stageFilter: number | 'all';
   collapsed?: boolean;
+  isCanvasDragging?: boolean;
   onToggleCollapsed?: () => void;
+  onFocusSticker?: (stickerId: string) => void;
   onStageFilterChange: (stage: number | 'all') => void;
   onSelectSticker: (stickerId: string | null) => void;
   onUpdateSticker: (stickerId: string, patch: Partial<StickerDef>) => void;
   onReplaceStickers: (nextStickers: StickerDef[]) => void;
 }
 
+type MobileEditorTab = 'transform' | 'layers' | 'advanced' | 'export';
+
 function clampScale(val: number): number {
   if (!Number.isFinite(val)) return 1;
   return Math.max(0.05, Math.min(3, Number(val.toFixed(2))));
+}
+
+function clampSnapRadius(val: number): number {
+  if (!Number.isFinite(val)) return 60;
+  return Math.max(10, Math.min(220, Math.round(val)));
 }
 
 function buildExportableLevelJson(
@@ -59,20 +79,59 @@ function buildExportableLevelJson(
   return `${JSON.stringify(exportConfig, null, 2)}\n`;
 }
 
+function useCompactMobileEditor(): boolean {
+  const [isCompact, setIsCompact] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsCompact(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isCompact;
+}
+
 export function EditorPanel({
   level,
   rawLevel,
   selectedStickerId,
   stageFilter,
   collapsed = false,
+  isCanvasDragging = false,
   onToggleCollapsed,
+  onFocusSticker,
   onStageFilterChange,
   onSelectSticker,
   onUpdateSticker,
   onReplaceStickers,
 }: EditorPanelProps) {
+  const isCompactMobile = useCompactMobileEditor();
   const [copied, setCopied] = useState(false);
   const [nudgeStep, setNudgeStep] = useState<1 | 10>(1);
+  const [mobileTab, setMobileTab] = useState<MobileEditorTab>(
+    selectedStickerId ? 'transform' : 'layers'
+  );
+  const prevSelectedIdRef = useRef<string | null>(selectedStickerId);
+
+  const canNativeShare = useMemo(
+    () => typeof navigator !== 'undefined' && typeof navigator.share === 'function',
+    []
+  );
+
+  // 手机端：从未选中态点击画布选中贴纸时，自动切到「调整」分页减少操作步骤
+  useEffect(() => {
+    const prev = prevSelectedIdRef.current;
+    prevSelectedIdRef.current = selectedStickerId;
+    if (isCompactMobile && !prev && selectedStickerId) {
+      setMobileTab('transform');
+    }
+  }, [isCompactMobile, selectedStickerId]);
 
   const selectedSticker = useMemo(
     () => level.stickers.find((s) => s.id === selectedStickerId) ?? null,
@@ -141,6 +200,26 @@ export function EditorPanel({
     ]
   );
 
+  const handleStepSticker = useCallback(
+    (direction: -1 | 1) => {
+      if (layerListStickers.length === 0) return;
+      const currentIdx = selectedStickerId
+        ? layerListStickers.findIndex((s) => s.id === selectedStickerId)
+        : -1;
+      const nextIdx =
+        currentIdx === -1
+          ? 0
+          : (currentIdx + direction + layerListStickers.length) %
+            layerListStickers.length;
+      const next = layerListStickers[nextIdx];
+      if (next) {
+        onSelectSticker(next.id);
+        onFocusSticker?.(next.id);
+      }
+    },
+    [layerListStickers, onFocusSticker, onSelectSticker, selectedStickerId]
+  );
+
   // 键盘微调（方向键 1px / Shift+方向键 10px）与图层快捷调整（[ / ] / Shift+[ / Shift+]），输入框聚焦时屏蔽
   useEffect(() => {
     if (!selectedSticker) return;
@@ -207,7 +286,6 @@ export function EditorPanel({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      // 剪贴板不可用时退化为触发下载
       const blob = new Blob([jsonText], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -229,6 +307,33 @@ export function EditorPanel({
     URL.revokeObjectURL(url);
   }, [level, rawLevel]);
 
+  const handleShareJson = useCallback(async () => {
+    const jsonText = buildExportableLevelJson(level, rawLevel);
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      handleDownloadJson();
+      return;
+    }
+    try {
+      const file = new File([jsonText], `${level.id}-level.json`, {
+        type: 'application/json',
+      });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${level.name} level.json`,
+        });
+        return;
+      }
+      await navigator.share({
+        title: `${level.name} level.json`,
+        text: jsonText,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      handleDownloadJson();
+    }
+  }, [handleDownloadJson, level, rawLevel]);
+
   const handleToggleDep = useCallback(
     (depId: string, checked: boolean) => {
       if (!selectedSticker) return;
@@ -249,6 +354,15 @@ export function EditorPanel({
       });
     },
     [nudgeStep, onUpdateSticker, selectedSticker]
+  );
+
+  const handleAdjustScale = useCallback(
+    (delta: number) => {
+      if (!selectedSticker) return;
+      const next = clampScale((selectedSticker.scale ?? 1) + delta);
+      onUpdateSticker(selectedSticker.id, { scale: next });
+    },
+    [onUpdateSticker, selectedSticker]
   );
 
   const currentScale = selectedSticker?.scale ?? 1;
@@ -274,6 +388,656 @@ export function EditorPanel({
     );
   }
 
+  // ==================== 手机端极简分页底部编辑器 ====================
+  if (isCompactMobile) {
+    const mobileSheetClass = `editor-panel is-mobile-sheet${
+      isCanvasDragging ? ' is-canvas-dragging' : ''
+    }`;
+    const selectableStages = Array.from(
+      new Set([...stages, maxStage + 1])
+    ).slice(0, 5);
+
+    return (
+      <aside className={mobileSheetClass} data-testid="editor-panel">
+        {/* 顶部拖拽握把（点击即可收起，快速看完整画布） */}
+        {onToggleCollapsed && (
+          <button
+            type="button"
+            className="mobile-editor-handle-btn"
+            aria-label="收起编辑器"
+            onClick={onToggleCollapsed}
+          >
+            <span className="mobile-editor-handle-bar" />
+          </button>
+        )}
+
+        {/* 紧凑选中贴纸切换栏 */}
+        <div className="mobile-editor-topbar">
+          <div className="mobile-sticker-switcher">
+            <button
+              type="button"
+              className="mobile-icon-btn"
+              data-testid="btn-editor-prev"
+              aria-label="上一张贴纸"
+              disabled={layerListStickers.length === 0}
+              onClick={() => handleStepSticker(-1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className="mobile-selected-pill"
+              onClick={() => setMobileTab('layers')}
+              title="点击打开图层列表"
+            >
+              {selectedSticker ? (
+                <>
+                  <span className="mobile-selected-name">
+                    {selectedSticker.name}
+                  </span>
+                  <span className="mobile-selected-meta">
+                    S{selectedSticker.stage} · z{selectedSticker.zIndex}
+                  </span>
+                </>
+              ) : (
+                <span className="mobile-selected-placeholder">
+                  点画布或选贴纸 ({layerListStickers.length})
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="mobile-icon-btn"
+              data-testid="btn-editor-next"
+              aria-label="下一张贴纸"
+              disabled={layerListStickers.length === 0}
+              onClick={() => handleStepSticker(1)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="mobile-editor-quick-actions">
+            {selectedSticker && onFocusSticker && (
+              <button
+                type="button"
+                className="mobile-icon-btn"
+                data-testid="btn-editor-focus"
+                aria-label="画布定位到当前贴纸"
+                title="定位到当前贴纸"
+                onClick={() => onFocusSticker(selectedSticker.id)}
+              >
+                <LocateFixed size={16} />
+              </button>
+            )}
+            {onToggleCollapsed && (
+              <button
+                type="button"
+                className="mobile-icon-btn"
+                data-testid="btn-collapse-editor"
+                aria-label="收起关卡编辑器"
+                title="收起编辑器"
+                onClick={onToggleCollapsed}
+              >
+                <ChevronDown size={17} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* 4 宫格底栏模式切换：调整 / 图层 / 高级 / 导出 */}
+        <div
+          className="mobile-editor-tabs"
+          role="tablist"
+          aria-label="编辑功能分区"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'transform'}
+            data-testid="tab-transform"
+            className={`mobile-editor-tab${mobileTab === 'transform' ? ' is-active' : ''}`}
+            onClick={() => setMobileTab('transform')}
+          >
+            <Move size={14} />
+            <span>调整</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'layers'}
+            data-testid="tab-layers"
+            className={`mobile-editor-tab${mobileTab === 'layers' ? ' is-active' : ''}`}
+            onClick={() => setMobileTab('layers')}
+          >
+            <Layers size={14} />
+            <span>图层</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'advanced'}
+            data-testid="tab-advanced"
+            className={`mobile-editor-tab${mobileTab === 'advanced' ? ' is-active' : ''}`}
+            onClick={() => setMobileTab('advanced')}
+          >
+            <Wrench size={14} />
+            <span>高级</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'export'}
+            data-testid="tab-export"
+            className={`mobile-editor-tab${mobileTab === 'export' ? ' is-active' : ''}`}
+            onClick={() => setMobileTab('export')}
+          >
+            <Download size={14} />
+            <span>导出</span>
+            {!validation.valid && (
+              <span className="mobile-tab-badge" aria-label="校验异常">
+                {validation.errors.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* 仅渲染当前激活分区：告别冗长滚动 */}
+        <div className="mobile-editor-body">
+          {mobileTab === 'transform' && (
+            selectedSticker ? (
+              <div className="mobile-tab-stack">
+                {/* 位置微调行 */}
+                <div className="mobile-control-card">
+                  <div className="mobile-control-row-head">
+                    <span className="mobile-control-label">
+                      位置 · X {selectedSticker.targetX} / Y{' '}
+                      {selectedSticker.targetY}
+                    </span>
+                    <div
+                      className="editor-step-toggle"
+                      role="group"
+                      aria-label="微调步长"
+                    >
+                      <button
+                        type="button"
+                        className={`editor-step-btn${nudgeStep === 1 ? ' is-active' : ''}`}
+                        onClick={() => setNudgeStep(1)}
+                      >
+                        1px
+                      </button>
+                      <button
+                        type="button"
+                        className={`editor-step-btn${nudgeStep === 10 ? ' is-active' : ''}`}
+                        onClick={() => setNudgeStep(10)}
+                      >
+                        10px
+                      </button>
+                    </div>
+                  </div>
+                  <div className="editor-nudge-pad">
+                    <button
+                      type="button"
+                      className="mobile-pad-btn"
+                      data-testid="btn-nudge-left"
+                      aria-label={`向左微调 ${nudgeStep} 像素`}
+                      onClick={() => handleNudge(-1, 0)}
+                    >
+                      <ArrowLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="mobile-pad-btn"
+                      data-testid="btn-nudge-up"
+                      aria-label={`向上微调 ${nudgeStep} 像素`}
+                      onClick={() => handleNudge(0, -1)}
+                    >
+                      <ArrowUp size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="mobile-pad-btn"
+                      data-testid="btn-nudge-down"
+                      aria-label={`向下微调 ${nudgeStep} 像素`}
+                      onClick={() => handleNudge(0, 1)}
+                    >
+                      <ArrowDown size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="mobile-pad-btn"
+                      data-testid="btn-nudge-right"
+                      aria-label={`向右微调 ${nudgeStep} 像素`}
+                      onClick={() => handleNudge(1, 0)}
+                    >
+                      <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* 缩放与水平翻转行 */}
+                <div className="mobile-control-card">
+                  <div className="mobile-control-row-head">
+                    <span className="mobile-control-label">
+                      缩放 {currentScale.toFixed(2)}x
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="btn-flip-x"
+                      className={`mobile-toggle-chip${
+                        selectedSticker.flipX ? ' is-active' : ''
+                      }`}
+                      onClick={() =>
+                        onUpdateSticker(selectedSticker.id, {
+                          flipX: !selectedSticker.flipX,
+                        })
+                      }
+                    >
+                      <FlipHorizontal2 size={14} />
+                      <span>{selectedSticker.flipX ? '已翻转' : '水平翻转'}</span>
+                    </button>
+                  </div>
+                  <div className="mobile-slider-row">
+                    <button
+                      type="button"
+                      className="mobile-stepper-btn"
+                      data-testid="btn-scale-dec"
+                      aria-label="缩小贴纸"
+                      onClick={() => handleAdjustScale(-0.05)}
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <input
+                      type="range"
+                      aria-label="scale 滑块"
+                      className="mobile-range-input"
+                      min={0.05}
+                      max={3}
+                      step={0.01}
+                      value={currentScale}
+                      onChange={(e) =>
+                        onUpdateSticker(selectedSticker.id, {
+                          scale: clampScale(Number(e.target.value)),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="mobile-stepper-btn"
+                      data-testid="btn-scale-inc"
+                      aria-label="放大贴纸"
+                      onClick={() => handleAdjustScale(0.05)}
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mobile-empty-card">
+                <p>在上方画布轻点任意贴纸即可直接拖动或精调位置与大小。</p>
+                {layerListStickers.length > 0 && (
+                  <button
+                    type="button"
+                    className="editor-action-btn is-primary"
+                    onClick={() => {
+                      const first = layerListStickers[0];
+                      onSelectSticker(first.id);
+                      onFocusSticker?.(first.id);
+                    }}
+                  >
+                    选中第一张贴纸开始调整
+                  </button>
+                )}
+              </div>
+            )
+          )}
+
+          {mobileTab === 'layers' && (
+            <div className="mobile-tab-stack">
+              {selectedSticker && (
+                <>
+                  <div className="mobile-layer-actions-row">
+                    <button
+                      type="button"
+                      className="mobile-layer-pill"
+                      data-testid="btn-layer-top"
+                      aria-label="置顶"
+                      disabled={isAtTop}
+                      onClick={() => handleReorderLayer('top')}
+                    >
+                      <ArrowUpToLine size={13} />
+                      <span>置顶</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mobile-layer-pill"
+                      data-testid="btn-layer-up"
+                      aria-label="上移一层"
+                      disabled={isAtTop}
+                      onClick={() => handleReorderLayer('up')}
+                    >
+                      <ArrowUp size={13} />
+                      <span>上移</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mobile-layer-pill"
+                      data-testid="btn-layer-down"
+                      aria-label="下移一层"
+                      disabled={isAtBottom}
+                      onClick={() => handleReorderLayer('down')}
+                    >
+                      <ArrowDown size={13} />
+                      <span>下移</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mobile-layer-pill"
+                      data-testid="btn-layer-bottom"
+                      aria-label="置底"
+                      disabled={isAtBottom}
+                      onClick={() => handleReorderLayer('bottom')}
+                    >
+                      <ArrowDownToLine size={13} />
+                      <span>置底</span>
+                    </button>
+                  </div>
+
+                  <div className="mobile-stage-z-bar">
+                    <div className="mobile-stage-pills" role="group" aria-label="贴纸所属阶段">
+                      <span className="mobile-mini-label">阶段</span>
+                      {selectableStages.map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          data-testid={`btn-stage-${st}`}
+                          className={`mobile-mini-pill${
+                            selectedSticker.stage === st ? ' is-active' : ''
+                          }`}
+                          onClick={() =>
+                            onUpdateSticker(selectedSticker.id, { stage: st })
+                          }
+                        >
+                          S{st}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mobile-z-stepper">
+                      <button
+                        type="button"
+                        className="mobile-stepper-btn is-sm"
+                        aria-label="zIndex 减 1"
+                        onClick={() =>
+                          onUpdateSticker(selectedSticker.id, {
+                            zIndex: selectedSticker.zIndex - 1,
+                          })
+                        }
+                      >
+                        <Minus size={13} />
+                      </button>
+                      <span className="mobile-z-val">
+                        z{selectedSticker.zIndex}
+                      </span>
+                      <button
+                        type="button"
+                        className="mobile-stepper-btn is-sm"
+                        aria-label="zIndex 加 1"
+                        onClick={() =>
+                          onUpdateSticker(selectedSticker.id, {
+                            zIndex: selectedSticker.zIndex + 1,
+                          })
+                        }
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="editor-stage-tabs" role="tablist" aria-label="阶段过滤">
+                <button
+                  type="button"
+                  className={`editor-stage-tab${stageFilter === 'all' ? ' is-active' : ''}`}
+                  onClick={() => onStageFilterChange('all')}
+                >
+                  全部 ({level.stickers.length})
+                </button>
+                {stages.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`editor-stage-tab${stageFilter === st ? ' is-active' : ''}`}
+                    onClick={() => onStageFilterChange(st)}
+                  >
+                    S{st}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="editor-layer-list is-mobile-list"
+                role="listbox"
+                aria-label="图层列表"
+                data-testid="editor-layer-list"
+              >
+                {layerListStickers.map((s) => {
+                  const isSelected = s.id === selectedStickerId;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`editor-layer-item${isSelected ? ' is-selected' : ''}`}
+                      data-testid={`layer-item-${s.id}`}
+                      onClick={() => {
+                        onSelectSticker(s.id);
+                        onFocusSticker?.(s.id);
+                      }}
+                    >
+                      <span className="editor-layer-stage">S{s.stage}</span>
+                      <span className="editor-layer-name">{s.name}</span>
+                      <span className="editor-layer-z">z{s.zIndex}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {mobileTab === 'advanced' && (
+            selectedSticker ? (
+              <div className="mobile-tab-stack">
+                <div className="mobile-control-card">
+                  <div className="mobile-control-row-head">
+                    <span className="mobile-control-label">
+                      吸附半径 · {selectedSticker.snapRadius}px
+                    </span>
+                    <span className="mobile-mini-label">
+                      总缩放 {effectiveTotalScale}
+                    </span>
+                  </div>
+                  <div className="mobile-slider-row">
+                    <button
+                      type="button"
+                      className="mobile-stepper-btn"
+                      aria-label="减小吸附半径"
+                      onClick={() =>
+                        onUpdateSticker(selectedSticker.id, {
+                          snapRadius: clampSnapRadius(
+                            selectedSticker.snapRadius - 5
+                          ),
+                        })
+                      }
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <input
+                      type="range"
+                      aria-label="吸附半径滑块"
+                      className="mobile-range-input"
+                      min={15}
+                      max={180}
+                      step={5}
+                      value={selectedSticker.snapRadius}
+                      onChange={(e) =>
+                        onUpdateSticker(selectedSticker.id, {
+                          snapRadius: clampSnapRadius(Number(e.target.value)),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="mobile-stepper-btn"
+                      aria-label="增大吸附半径"
+                      onClick={() =>
+                        onUpdateSticker(selectedSticker.id, {
+                          snapRadius: clampSnapRadius(
+                            selectedSticker.snapRadius + 5
+                          ),
+                        })
+                      }
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="editor-grid-2">
+                  <label className="editor-num-field">
+                    <span>targetX</span>
+                    <input
+                      type="number"
+                      name="targetX"
+                      value={selectedSticker.targetX}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          onUpdateSticker(selectedSticker.id, {
+                            targetX: Math.round(v),
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                  <label className="editor-num-field">
+                    <span>targetY</span>
+                    <input
+                      type="number"
+                      name="targetY"
+                      value={selectedSticker.targetY}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          onUpdateSticker(selectedSticker.id, {
+                            targetY: Math.round(v),
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div className="mobile-control-card">
+                  <div className="mobile-control-row-head">
+                    <span className="mobile-control-label">
+                      前置依赖（已选 {selectedSticker.dependsOn.length}）
+                    </span>
+                  </div>
+                  <div className="mobile-dep-chips">
+                    {level.stickers
+                      .filter((other) => other.id !== selectedSticker.id)
+                      .map((other) => {
+                        const checked = selectedSticker.dependsOn.includes(
+                          other.id
+                        );
+                        return (
+                          <button
+                            key={other.id}
+                            type="button"
+                            className={`mobile-dep-chip${checked ? ' is-selected' : ''}`}
+                            onClick={() => handleToggleDep(other.id, !checked)}
+                          >
+                            <span>
+                              S{other.stage} {other.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mobile-empty-card">
+                <p>请先选中一张贴纸，再配置吸附半径与前置依赖。</p>
+              </div>
+            )
+          )}
+
+          {mobileTab === 'export' && (
+            <div className="mobile-tab-stack">
+              {validation.valid ? (
+                <div className="mobile-validation-ok">
+                  <CheckCircle2 size={15} />
+                  <span>依赖图与阶段顺序校验正常，可安全导出。</span>
+                </div>
+              ) : (
+                <div className="editor-validation-box" role="alert">
+                  <div className="editor-validation-title">
+                    <AlertTriangle size={14} />
+                    <span>依赖图校验异常（{validation.errors.length}）</span>
+                  </div>
+                  <ul className="editor-validation-list">
+                    {validation.errors.map((err, idx) => (
+                      <li key={`${err.code}-${err.stickerId}-${idx}`}>
+                        {err.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="mobile-export-grid">
+                <button
+                  type="button"
+                  className="mobile-export-btn"
+                  aria-label="复制 level.json"
+                  onClick={() => void handleCopyJson()}
+                >
+                  {copied ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copied ? '已复制 JSON' : '复制 JSON'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="mobile-export-btn is-primary"
+                  aria-label="下载 level.json"
+                  onClick={handleDownloadJson}
+                >
+                  <Download size={15} />
+                  <span>下载 level.json</span>
+                </button>
+                {canNativeShare && (
+                  <button
+                    type="button"
+                    className="mobile-export-btn is-full"
+                    aria-label="系统分享 level.json"
+                    onClick={() => void handleShareJson()}
+                  >
+                    <Share2 size={15} />
+                    <span>通过系统分享发送 level.json</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  // ==================== 桌面与平板端完整侧边栏编辑器 ====================
   return (
     <aside className="editor-panel" data-testid="editor-panel">
       <div className="editor-panel-header">
@@ -384,8 +1148,22 @@ export function EditorPanel({
       {selectedSticker ? (
         <div className="editor-inspector">
           <div className="editor-selected-meta">
-            <strong>{selectedSticker.name}</strong>
-            <code>{selectedSticker.id}</code>
+            <div>
+              <strong>{selectedSticker.name}</strong>{' '}
+              <code>{selectedSticker.id}</code>
+            </div>
+            {onFocusSticker && (
+              <button
+                type="button"
+                className="editor-action-btn"
+                aria-label="定位到当前贴纸"
+                title="画布居中定位到此贴纸"
+                onClick={() => onFocusSticker(selectedSticker.id)}
+              >
+                <LocateFixed size={13} />
+                <span>定位</span>
+              </button>
+            )}
           </div>
 
           {/* 图层层级 (zIndex) 与一键重排按钮 */}
@@ -527,7 +1305,7 @@ export function EditorPanel({
             </label>
           </div>
 
-          {/* 触屏友好微调按键（手机/平板无物理键盘时可逐像素校准） */}
+          {/* 触屏友好微调按键（平板无物理键盘时可逐像素校准） */}
           <div className="editor-nudge-section">
             <div className="editor-nudge-header">
               <span className="editor-label">位置微调</span>

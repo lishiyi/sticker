@@ -80,6 +80,7 @@ export interface SceneCanvasHandle {
     pointerType: string
   ) => DropStickerResult;
   focusHint: (stickerId: string) => void;
+  focusSticker: (stickerId: string) => void;
   playTimelapse: (orderedPlacedIds: string[], onComplete?: () => void) => void;
   stopTimelapse: () => void;
   playCelebrationConfetti: () => void;
@@ -100,6 +101,7 @@ export interface SceneCanvasProps {
   hasOpenEditorPanel?: boolean;
   onSelectSticker?: (stickerId: string | null) => void;
   onMoveSticker?: (stickerId: string, targetX: number, targetY: number) => void;
+  onEditorDragStateChange?: (isDraggingSticker: boolean) => void;
   onAssetLoadProgress?: (progress: AssetLoadProgress) => void;
 }
 
@@ -131,6 +133,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       hasOpenEditorPanel = true,
       onSelectSticker,
       onMoveSticker,
+      onEditorDragStateChange,
       onAssetLoadProgress,
     },
     ref
@@ -208,6 +211,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       hasOpenEditorPanel,
       onSelectSticker,
       onMoveSticker,
+      onEditorDragStateChange,
       onAssetLoadProgress,
     });
     latestPropsRef.current = {
@@ -224,6 +228,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
       hasOpenEditorPanel,
       onSelectSticker,
       onMoveSticker,
+      onEditorDragStateChange,
       onAssetLoadProgress,
     };
 
@@ -753,6 +758,72 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         } else {
           stage.position(clamped);
           stage.scale({ x: nextScale, y: nextScale });
+          stage.batchDraw();
+        }
+      },
+      [clampStagePosition, getActiveViewportInsets]
+    );
+
+    const focusSticker = useCallback(
+      (stickerId: string) => {
+        const stage = stageRef.current;
+        const container = containerRef.current;
+        if (!stage || !container) return;
+
+        const { level: curLevel, isE2E: e2e } = latestPropsRef.current;
+        const sticker = curLevel.stickers.find((s) => s.id === stickerId);
+        if (!sticker) return;
+
+        const containerW = container.clientWidth || window.innerWidth;
+        const containerH = container.clientHeight || window.innerHeight;
+        const insets = getActiveViewportInsets(containerW, containerH);
+        const fit = computeFitViewport(
+          containerW,
+          containerH,
+          curLevel.canvasWidth,
+          curLevel.canvasHeight,
+          0.9,
+          insets
+        );
+        const targetScale = Math.max(
+          fit.minScale,
+          Math.min(
+            fit.maxScale,
+            Math.max(stage.scaleX(), Math.min(fit.fitScale * 1.45, 1.25))
+          )
+        );
+        const targetCenterX =
+          insets.left + (containerW - insets.left - insets.right) / 2;
+        const targetCenterY =
+          insets.top + (containerH - insets.top - insets.bottom) / 2;
+        const clamped = clampStagePosition(
+          targetCenterX - sticker.targetX * targetScale,
+          targetCenterY - sticker.targetY * targetScale,
+          targetScale
+        );
+
+        if (tweenRef.current) {
+          tweenRef.current.destroy();
+          tweenRef.current = null;
+        }
+
+        if (!e2e && !prefersReducedMotion()) {
+          tweenRef.current = new Konva.Tween({
+            node: stage,
+            duration: 0.26,
+            easing: Konva.Easings.EaseOut,
+            x: clamped.x,
+            y: clamped.y,
+            scaleX: targetScale,
+            scaleY: targetScale,
+            onFinish: () => {
+              tweenRef.current = null;
+            },
+          });
+          tweenRef.current.play();
+        } else {
+          stage.position(clamped);
+          stage.scale({ x: targetScale, y: targetScale });
           stage.batchDraw();
         }
       },
@@ -1329,6 +1400,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
           return { hit: false, nearWrongStickerId: null };
         },
         focusHint,
+        focusSticker,
         playTimelapse,
         stopTimelapse,
         playCelebrationConfetti,
@@ -1339,6 +1411,7 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
         beginStickerDrag,
         endStickerDrag,
         focusHint,
+        focusSticker,
         getViewportTransform,
         playCelebrationConfetti,
         playTimelapse,
@@ -1876,13 +1949,17 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
               latestPropsRef.current.onSelectSticker?.(sticker.id);
             }
           });
-          node.on('dragstart', () => {
+          node.on('dragstart', (ev) => {
+            ev.cancelBubble = true;
             if (latestPropsRef.current.mode === 'editor') {
               latestPropsRef.current.onSelectSticker?.(sticker.id);
+              latestPropsRef.current.onEditorDragStateChange?.(true);
             }
           });
-          node.on('dragend', () => {
+          node.on('dragend', (ev) => {
+            ev.cancelBubble = true;
             if (latestPropsRef.current.mode === 'editor' && node) {
+              latestPropsRef.current.onEditorDragStateChange?.(false);
               latestPropsRef.current.onMoveSticker?.(
                 sticker.id,
                 Math.round(node.x()),

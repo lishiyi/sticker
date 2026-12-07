@@ -186,7 +186,8 @@ describe('geometry', () => {
       hasTray: false,
       hasOpenEditorPanel: true,
     });
-    expect(phoneEditorOpen.bottom).toBeGreaterThan(300);
+    expect(phoneEditorOpen.bottom).toBeGreaterThanOrEqual(240);
+    expect(phoneEditorOpen.bottom).toBeLessThanOrEqual(290);
     expect(phoneEditorOpen.right).toBe(12);
 
     const completeNoTray = computeViewportInsets(820, 1180, {

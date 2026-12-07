@@ -139,6 +139,7 @@ export function App() {
   const [isCompletionDelaying, setIsCompletionDelaying] = useState(false);
   const [isBannerCollapsed, setIsBannerCollapsed] = useState(false);
   const [isEditorCollapsed, setIsEditorCollapsed] = useState(false);
+  const [isEditorCanvasDragging, setIsEditorCanvasDragging] = useState(false);
   const [hasPwaUpdate, setHasPwaUpdate] = useState(false);
   const [firstStepGuide, setFirstStepGuide] =
     useState<FirstStepGuideCoords | null>(null);
@@ -637,6 +638,10 @@ export function App() {
     canvasRef.current?.zoomBy(0.8);
   }, []);
 
+  const handleFocusSticker = useCallback((stickerId: string) => {
+    canvasRef.current?.focusSticker(stickerId);
+  }, []);
+
   const handleRetryFailedAssets = useCallback(() => {
     canvasRef.current?.retryFailedAssets();
   }, []);
@@ -673,6 +678,7 @@ export function App() {
         hasOpenEditorPanel={hasOpenEditorPanel}
         onSelectSticker={setSelectedStickerId}
         onMoveSticker={handleMoveSticker}
+        onEditorDragStateChange={setIsEditorCanvasDragging}
         onAssetLoadProgress={setAssetProgress}
       />
 
@@ -913,7 +919,9 @@ export function App() {
             selectedStickerId={selectedStickerId}
             stageFilter={editorStageFilter}
             collapsed={isEditorCollapsed}
+            isCanvasDragging={isEditorCanvasDragging}
             onToggleCollapsed={() => setIsEditorCollapsed((v) => !v)}
+            onFocusSticker={handleFocusSticker}
             onStageFilterChange={setEditorStageFilter}
             onSelectSticker={setSelectedStickerId}
             onUpdateSticker={updateSticker}
