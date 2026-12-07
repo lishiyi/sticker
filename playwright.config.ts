@@ -34,6 +34,16 @@ export default defineConfig({
       testMatch: /editor-mode\.spec\.ts/,
     },
     {
+      name: 'tablet-chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 820, height: 1180 },
+        hasTouch: true,
+        isMobile: false,
+      },
+      testMatch: /responsive-devices\.spec\.ts/,
+    },
+    {
       name: 'mobile-webkit',
       use: {
         ...devices['iPhone 14'],

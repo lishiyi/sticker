@@ -19,6 +19,30 @@ class SoundEngine {
     this.muted = nextMuted;
   }
 
+  /**
+   * 在首次用户触控手势（pointerdown / touchstart）中预解锁 AudioContext，
+   * 解决 iOS / iPadOS Safari 在异步或 pointermove 中触发音效被静音策略拦截的问题。
+   */
+  public unlock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {
+          // 忽略自动播放策略限制
+        });
+      }
+      // 播放 1 采样静默缓冲区以确保 iOS Safari 解除音频静音门禁
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    } catch {
+      // 忽略异常环境
+    }
+  }
+
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') {
       return null;

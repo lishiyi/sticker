@@ -21,6 +21,84 @@ export interface WorldBox {
   maxY: number;
 }
 
+export interface ViewportInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface ViewportInsetOptions {
+  mode: 'play' | 'editor';
+  hasTray: boolean;
+  hasOpenEditorPanel: boolean;
+}
+
+/**
+ * 根据视口尺寸与当前 UI 状态计算安全可用区边距，
+ * 确保手机（竖屏/横屏）、平板（竖屏/横屏）及桌面端画布回正时不被 HUD、托盘或编辑面板遮挡。
+ */
+export function computeViewportInsets(
+  containerW: number,
+  containerH: number,
+  options: ViewportInsetOptions
+): ViewportInsets {
+  const w = Math.max(1, containerW);
+  const h = Math.max(1, containerH);
+  const isLandscapeShortPhone = h <= 500 && w > h;
+
+  if (isLandscapeShortPhone) {
+    const right =
+      options.mode === 'editor' && options.hasOpenEditorPanel
+        ? Math.min(300, Math.round(w * 0.42))
+        : 16;
+    return {
+      top: 52,
+      right,
+      bottom: options.mode === 'play' && options.hasTray ? 90 : 16,
+      left: 16,
+    };
+  }
+
+  // 竖屏手机或窄屏窗口：编辑器以底部抽屉展示
+  if (w < 768) {
+    const isBottomEditor =
+      options.mode === 'editor' && options.hasOpenEditorPanel;
+    const isPhone = w < 600;
+    return {
+      top: isPhone ? 60 : 66,
+      right: isPhone ? 12 : 18,
+      bottom:
+        options.mode === 'play' && options.hasTray
+          ? isPhone
+            ? 122
+            : 132
+          : isBottomEditor
+            ? Math.round(h * 0.44)
+            : 22,
+      left: isPhone ? 12 : 18,
+    };
+  }
+
+  // 平板（768–1199px）：右侧可折叠编辑面板，底部更舒适的触控托盘
+  if (w < 1200) {
+    return {
+      top: 68,
+      right: options.mode === 'editor' && options.hasOpenEditorPanel ? 324 : 20,
+      bottom: options.mode === 'play' && options.hasTray ? 136 : 24,
+      left: 20,
+    };
+  }
+
+  // 桌面端（>= 1200px）
+  return {
+    top: 68,
+    right: options.mode === 'editor' && options.hasOpenEditorPanel ? 360 : 24,
+    bottom: options.mode === 'play' && options.hasTray ? 130 : 24,
+    left: 24,
+  };
+}
+
 export function screenToWorld(
   clientX: number,
   clientY: number,
@@ -105,22 +183,31 @@ export function isSnapHit(
   return Math.hypot(worldX - sticker.targetX, worldY - sticker.targetY) <= radius;
 }
 
-/** 计算自适应居中缩放及动态 minScale（解决竖屏 412px 宽下 fitScale≈0.26 < 0.3 的冲突） */
+/** 计算自适应居中缩放及动态 minScale（支持可选安全边距 insets） */
 export function computeFitViewport(
   containerW: number,
   containerH: number,
   canvasW: number,
   canvasH: number,
-  paddingRatio = 0.9
+  paddingRatio = 0.9,
+  insets?: Partial<ViewportInsets>
 ): FitViewportResult {
   const safeW = Math.max(1, containerW);
   const safeH = Math.max(1, containerH);
   const safeCanvasW = Math.max(1, canvasW);
   const safeCanvasH = Math.max(1, canvasH);
 
+  const top = Math.max(0, insets?.top ?? 0);
+  const right = Math.max(0, insets?.right ?? 0);
+  const bottom = Math.max(0, insets?.bottom ?? 0);
+  const left = Math.max(0, insets?.left ?? 0);
+
+  const usableW = Math.max(1, safeW - left - right);
+  const usableH = Math.max(1, safeH - top - bottom);
+
   const fitScale = Math.min(
-    (safeW * paddingRatio) / safeCanvasW,
-    (safeH * paddingRatio) / safeCanvasH
+    (usableW * paddingRatio) / safeCanvasW,
+    (usableH * paddingRatio) / safeCanvasH
   );
   const minScale = Math.min(0.3, fitScale * 0.9);
   const maxScale = 2.5;
@@ -128,8 +215,8 @@ export function computeFitViewport(
     fitScale,
     minScale,
     maxScale,
-    x: (safeW - safeCanvasW * fitScale) / 2,
-    y: (safeH - safeCanvasH * fitScale) / 2,
+    x: left + (usableW - safeCanvasW * fitScale) / 2,
+    y: top + (usableH - safeCanvasH * fitScale) / 2,
   };
 }
 

@@ -1,0 +1,31 @@
+{
+  "name": "Sticker Diorama - 轮廓还原造景贴纸",
+  "short_name": "造景贴纸",
+  "description": "手绘等距微缩造景贴纸游戏，适配手机、平板与桌面端，分层磁吸还原精致微缩场景。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#faf3e0",
+  "theme_color": "#faf3e0",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

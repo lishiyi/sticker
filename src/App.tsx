@@ -16,18 +16,26 @@ import {
   Image as ImageIcon,
   Layers,
   Maximize2,
+  RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   Square,
   Volume2,
   VolumeX,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { GameMode } from './types/level.ts';
 import { worldToScreen } from './utils/geometry.ts';
 import { getNextLevelItem } from './utils/levelNavigation.ts';
 import { soundEngine } from './utils/sound.ts';
 import { generatePosterDataUrl } from './utils/poster.ts';
+import {
+  applyPendingUpdate,
+  initIncrementalPwaUpdates,
+} from './utils/swUpdate.ts';
 import { useLevelLoader } from './hooks/useLevelLoader.ts';
 import { useLevelGame } from './hooks/useLevelGame.ts';
 import {
@@ -130,6 +138,8 @@ export function App() {
   );
   const [isCompletionDelaying, setIsCompletionDelaying] = useState(false);
   const [isBannerCollapsed, setIsBannerCollapsed] = useState(false);
+  const [isEditorCollapsed, setIsEditorCollapsed] = useState(false);
+  const [hasPwaUpdate, setHasPwaUpdate] = useState(false);
   const [firstStepGuide, setFirstStepGuide] =
     useState<FirstStepGuideCoords | null>(null);
   const [assetProgress, setAssetProgress] = useState<AssetLoadProgress>({
@@ -154,6 +164,10 @@ export function App() {
   );
 
   const isOverlayLoading = isLoading || assetProgress.loading;
+  const canNativeShare = useMemo(
+    () => typeof navigator !== 'undefined' && typeof navigator.share === 'function',
+    []
+  );
 
   const toastTimerRef = useRef<number | null>(null);
   const stageSoundTimerRef = useRef<number | null>(null);
@@ -162,6 +176,27 @@ export function App() {
   const guideStartTimerRef = useRef<number | null>(null);
   const guideEndTimerRef = useRef<number | null>(null);
   const hasGuidedSessionRef = useRef(false);
+
+  // 首次触控/点击全局解锁 iOS/iPadOS Web Audio
+  useEffect(() => {
+    const unlockAudio = () => {
+      soundEngine.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAudio, {
+      once: true,
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+    };
+  }, []);
+
+  // 注册 3 层增量缓存 Service Worker 与差量热更新检测
+  useEffect(() => {
+    return initIncrementalPwaUpdates(isE2E, () => {
+      setHasPwaUpdate(true);
+    });
+  }, [isE2E]);
 
   const clearStageUnlockBanner = useCallback(() => {
     if (stageBannerTimerRef.current !== null) {
@@ -436,6 +471,34 @@ export function App() {
     a.click();
   }, [level.id, posterDataUrl]);
 
+  const handleSharePoster = useCallback(async () => {
+    if (!posterDataUrl) return;
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      handleDownloadPoster();
+      return;
+    }
+    try {
+      const resp = await fetch(posterDataUrl);
+      const blob = await resp.blob();
+      const file = new File([blob], `${level.id}-poster.jpg`, {
+        type: 'image/jpeg',
+      });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${level.name} - 造景贴纸纪念明信片`,
+        });
+        return;
+      }
+      handleDownloadPoster();
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      handleDownloadPoster();
+    }
+  }, [handleDownloadPoster, level.id, level.name, posterDataUrl]);
+
   const handleDragStart = useCallback(
     (stickerId: string) => {
       dismissFirstStepGuide();
@@ -566,9 +629,20 @@ export function App() {
     canvasRef.current?.resetView();
   }, []);
 
+  const handleZoomIn = useCallback(() => {
+    canvasRef.current?.zoomBy(1.25);
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    canvasRef.current?.zoomBy(0.8);
+  }, []);
+
   const handleRetryFailedAssets = useCallback(() => {
     canvasRef.current?.retryFailedAssets();
   }, []);
+
+  const hasVisibleTray = mode === 'play' && !isComplete && activeStickers.length > 0;
+  const hasOpenEditorPanel = mode === 'editor' && !isEditorCollapsed;
 
   const loadPercent =
     assetProgress.total > 0
@@ -596,6 +670,7 @@ export function App() {
         otherThumbnails={otherThumbnails}
         selectedStickerId={selectedStickerId}
         editorStageFilter={editorStageFilter}
+        hasOpenEditorPanel={hasOpenEditorPanel}
         onSelectSticker={setSelectedStickerId}
         onMoveSticker={handleMoveSticker}
         onAssetLoadProgress={setAssetProgress}
@@ -641,8 +716,21 @@ export function App() {
         </div>
       )}
 
-      <header className="top-hud">
-        <div className="hud-group">
+      {hasPwaUpdate && (
+        <div className="pwa-update-wrap" role="status" aria-live="polite">
+          <button
+            type="button"
+            className="pwa-update-pill"
+            onClick={() => void applyPendingUpdate()}
+          >
+            <RefreshCw size={14} />
+            <span>发现新版本，点击增量更新</span>
+          </button>
+        </div>
+      )}
+
+      <header className="top-hud" data-testid="top-hud">
+        <div className="hud-group hud-group-left">
           <button
             type="button"
             className="icon-btn"
@@ -653,20 +741,23 @@ export function App() {
           >
             <Layers size={17} />
           </button>
-          <span className="level-title">{level.name}</span>
+          <span className="level-title" title={level.name}>
+            {level.name}
+          </span>
           {mode === 'editor' ? (
-            <span className="mode-pill">编辑校准模式</span>
+            <span className="mode-pill">编辑校准</span>
           ) : (
             <>
               <span className="stage-pill">
-                阶段 {currentStage} / {maxStage}
+                <span className="stage-pill-prefix">阶段 </span>
+                {currentStage}/{maxStage}
               </span>
               {save.blindMode && <span className="blind-pill">盲拼</span>}
             </>
           )}
         </div>
 
-        <div className="hud-group">
+        <div className="hud-group hud-group-right">
           <span className="progress-badge" data-testid="progress-badge">
             {placedStickers.length} / {level.stickers.length}
           </span>
@@ -727,16 +818,44 @@ export function App() {
         </div>
       </header>
 
-      <button
-        type="button"
-        className="recenter-btn"
-        data-testid="btn-recenter"
-        aria-label="回正视角"
-        title="回正视角"
-        onClick={handleRecenter}
+      <div
+        className={`canvas-controls${hasVisibleTray ? '' : ' is-tray-hidden'}${
+          hasOpenEditorPanel ? ' is-editor-open' : ''
+        }`}
+        role="group"
+        aria-label="画布视角控制"
       >
-        <Maximize2 size={18} />
-      </button>
+        <button
+          type="button"
+          className="canvas-ctrl-btn"
+          data-testid="btn-zoom-in"
+          aria-label="放大画布"
+          title="放大画布"
+          onClick={handleZoomIn}
+        >
+          <ZoomIn size={18} />
+        </button>
+        <button
+          type="button"
+          className="canvas-ctrl-btn"
+          data-testid="btn-zoom-out"
+          aria-label="缩小画布"
+          title="缩小画布"
+          onClick={handleZoomOut}
+        >
+          <ZoomOut size={18} />
+        </button>
+        <button
+          type="button"
+          className="canvas-ctrl-btn recenter-btn"
+          data-testid="btn-recenter"
+          aria-label="回正视角"
+          title="回正视角"
+          onClick={handleRecenter}
+        >
+          <Maximize2 size={18} />
+        </button>
+      </div>
 
       {toastMessage && (
         <div className="gentle-toast" role="status" aria-live="polite">
@@ -793,6 +912,8 @@ export function App() {
             rawLevel={rawLevel}
             selectedStickerId={selectedStickerId}
             stageFilter={editorStageFilter}
+            collapsed={isEditorCollapsed}
+            onToggleCollapsed={() => setIsEditorCollapsed((v) => !v)}
             onStageFilterChange={setEditorStageFilter}
             onSelectSticker={setSelectedStickerId}
             onUpdateSticker={updateSticker}
@@ -941,16 +1062,28 @@ export function App() {
             />
             <div className="poster-modal-footer">
               <span className="poster-save-tip">
-                长按图片可保存（适配微信/iOS）
+                长按图片可保存（适配微信/iOS/iPadOS）
               </span>
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={handleDownloadPoster}
-              >
-                <Download size={15} />
-                <span>下载海报</span>
-              </button>
+              <div className="poster-modal-actions">
+                {canNativeShare && (
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => void handleSharePoster()}
+                  >
+                    <Share2 size={15} />
+                    <span>分享 / 保存</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={handleDownloadPoster}
+                >
+                  <Download size={15} />
+                  <span>下载海报</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

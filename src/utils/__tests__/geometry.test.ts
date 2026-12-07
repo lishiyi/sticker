@@ -3,6 +3,7 @@ import {
   computeFitViewport,
   computePortraitFocusViewport,
   computePreviewSize,
+  computeViewportInsets,
   getDragOffsetY,
   getEffectiveSnapRadius,
   isSnapHit,
@@ -135,5 +136,64 @@ describe('geometry', () => {
     expect(landscapeFocus.scale).toBeCloseTo(fitLandscape.fitScale, 6);
     expect(landscapeFocus.x).toBeCloseTo(fitLandscape.x, 6);
     expect(landscapeFocus.y).toBeCloseTo(fitLandscape.y, 6);
+  });
+
+  it('centers fit viewport inside custom HUD/tray insets without overlap', () => {
+    const insets = { top: 68, right: 20, bottom: 136, left: 20 };
+    const tablet = computeFitViewport(1024, 768, 1600, 1200, 0.9, insets);
+    const usableW = 1024 - 40;
+    const usableH = 768 - 68 - 136;
+    const expectedScale = Math.min((usableW * 0.9) / 1600, (usableH * 0.9) / 1200);
+    expect(tablet.fitScale).toBeCloseTo(expectedScale, 5);
+    expect(tablet.y).toBeGreaterThanOrEqual(insets.top);
+    expect(tablet.y + 1200 * tablet.fitScale).toBeLessThanOrEqual(768 - insets.bottom + 1);
+  });
+
+  it('computes responsive viewport insets across phone, landscape phone, tablet, and desktop', () => {
+    const phonePortraitPlay = computeViewportInsets(390, 844, {
+      mode: 'play',
+      hasTray: true,
+      hasOpenEditorPanel: false,
+    });
+    expect(phonePortraitPlay.top).toBe(60);
+    expect(phonePortraitPlay.bottom).toBe(122);
+
+    const phoneLandscapePlay = computeViewportInsets(844, 390, {
+      mode: 'play',
+      hasTray: true,
+      hasOpenEditorPanel: false,
+    });
+    expect(phoneLandscapePlay.top).toBe(52);
+    expect(phoneLandscapePlay.bottom).toBe(90);
+
+    const tabletPlay = computeViewportInsets(820, 1180, {
+      mode: 'play',
+      hasTray: true,
+      hasOpenEditorPanel: false,
+    });
+    expect(tabletPlay.top).toBe(68);
+    expect(tabletPlay.bottom).toBe(136);
+
+    const tabletEditorOpen = computeViewportInsets(1024, 768, {
+      mode: 'editor',
+      hasTray: false,
+      hasOpenEditorPanel: true,
+    });
+    expect(tabletEditorOpen.right).toBe(324);
+
+    const phoneEditorOpen = computeViewportInsets(390, 844, {
+      mode: 'editor',
+      hasTray: false,
+      hasOpenEditorPanel: true,
+    });
+    expect(phoneEditorOpen.bottom).toBeGreaterThan(300);
+    expect(phoneEditorOpen.right).toBe(12);
+
+    const completeNoTray = computeViewportInsets(820, 1180, {
+      mode: 'play',
+      hasTray: false,
+      hasOpenEditorPanel: false,
+    });
+    expect(completeNoTray.bottom).toBe(24);
   });
 });

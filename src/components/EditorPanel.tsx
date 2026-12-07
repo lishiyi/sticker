@@ -3,11 +3,15 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpToLine,
   Check,
+  ChevronDown,
   Copy,
   Download,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { LevelConfig, StickerDef } from '../types/level.ts';
 import {
@@ -22,6 +26,8 @@ export interface EditorPanelProps {
   rawLevel: LevelConfig;
   selectedStickerId: string | null;
   stageFilter: number | 'all';
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
   onStageFilterChange: (stage: number | 'all') => void;
   onSelectSticker: (stickerId: string | null) => void;
   onUpdateSticker: (stickerId: string, patch: Partial<StickerDef>) => void;
@@ -58,12 +64,15 @@ export function EditorPanel({
   rawLevel,
   selectedStickerId,
   stageFilter,
+  collapsed = false,
+  onToggleCollapsed,
   onStageFilterChange,
   onSelectSticker,
   onUpdateSticker,
   onReplaceStickers,
 }: EditorPanelProps) {
   const [copied, setCopied] = useState(false);
+  const [nudgeStep, setNudgeStep] = useState<1 | 10>(1);
 
   const selectedSticker = useMemo(
     () => level.stickers.find((s) => s.id === selectedStickerId) ?? null,
@@ -231,11 +240,39 @@ export function EditorPanel({
     [selectedSticker, onUpdateSticker]
   );
 
+  const handleNudge = useCallback(
+    (dx: number, dy: number) => {
+      if (!selectedSticker) return;
+      onUpdateSticker(selectedSticker.id, {
+        targetX: Math.round(selectedSticker.targetX + dx * nudgeStep),
+        targetY: Math.round(selectedSticker.targetY + dy * nudgeStep),
+      });
+    },
+    [nudgeStep, onUpdateSticker, selectedSticker]
+  );
+
   const currentScale = selectedSticker?.scale ?? 1;
   const currentBakedScale = selectedSticker?.bakedScale ?? 1;
   const effectiveTotalScale = Number(
     (currentBakedScale * currentScale).toFixed(4)
   );
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        className="editor-expand-pill"
+        data-testid="btn-expand-editor"
+        aria-label="展开关卡编辑器"
+        onClick={onToggleCollapsed}
+      >
+        <SlidersHorizontal size={16} />
+        <span>
+          {selectedSticker ? `编辑：${selectedSticker.name}` : '展开编辑器'}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <aside className="editor-panel" data-testid="editor-panel">
@@ -260,6 +297,18 @@ export function EditorPanel({
             <Download size={14} />
             <span>下载 level.json</span>
           </button>
+          {onToggleCollapsed && (
+            <button
+              type="button"
+              className="editor-action-btn editor-collapse-btn"
+              data-testid="btn-collapse-editor"
+              aria-label="收起关卡编辑器"
+              title="收起面板以查看完整画布"
+              onClick={onToggleCollapsed}
+            >
+              <ChevronDown size={15} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -476,6 +525,63 @@ export function EditorPanel({
                 }}
               />
             </label>
+          </div>
+
+          {/* 触屏友好微调按键（手机/平板无物理键盘时可逐像素校准） */}
+          <div className="editor-nudge-section">
+            <div className="editor-nudge-header">
+              <span className="editor-label">位置微调</span>
+              <div className="editor-step-toggle" role="group" aria-label="微调步长">
+                <button
+                  type="button"
+                  className={`editor-step-btn${nudgeStep === 1 ? ' is-active' : ''}`}
+                  onClick={() => setNudgeStep(1)}
+                >
+                  1px
+                </button>
+                <button
+                  type="button"
+                  className={`editor-step-btn${nudgeStep === 10 ? ' is-active' : ''}`}
+                  onClick={() => setNudgeStep(10)}
+                >
+                  10px
+                </button>
+              </div>
+            </div>
+            <div className="editor-nudge-pad">
+              <button
+                type="button"
+                className="editor-layer-btn"
+                aria-label={`向左微调 ${nudgeStep} 像素`}
+                onClick={() => handleNudge(-1, 0)}
+              >
+                <ArrowLeft size={14} />
+              </button>
+              <button
+                type="button"
+                className="editor-layer-btn"
+                aria-label={`向上微调 ${nudgeStep} 像素`}
+                onClick={() => handleNudge(0, -1)}
+              >
+                <ArrowUp size={14} />
+              </button>
+              <button
+                type="button"
+                className="editor-layer-btn"
+                aria-label={`向下微调 ${nudgeStep} 像素`}
+                onClick={() => handleNudge(0, 1)}
+              >
+                <ArrowDown size={14} />
+              </button>
+              <button
+                type="button"
+                className="editor-layer-btn"
+                aria-label={`向右微调 ${nudgeStep} 像素`}
+                onClick={() => handleNudge(1, 0)}
+              >
+                <ArrowRight size={14} />
+              </button>
+            </div>
           </div>
 
           {/* scale 滑块 (0.05 - 3.0) + 同步数字框 */}
