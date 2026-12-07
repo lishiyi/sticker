@@ -131,7 +131,7 @@ test('compact phone portrait & landscape: zero HUD overflow, compact landscape t
   expect(rugLandscape!.clientY).toBeGreaterThan(40);
   expect(rugLandscape!.clientY).toBeLessThan(330);
 
-  // 3. 手机竖屏编辑模式：面板作为底部抽屉不遮挡上方画布，并支持收起/展开
+  // 3. 手机竖屏极简分页编辑模式：底部紧凑抽屉、4 分页切换、一键微调/缩放/翻转/层级/导出与收起展开
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?editor=1&level=__mock__&e2e=1');
   const editorPanel = page.getByTestId('editor-panel');
@@ -139,10 +139,37 @@ test('compact phone portrait & landscape: zero HUD overflow, compact landscape t
   await expect(collapseBtn).toBeVisible();
   await expect(editorPanel).toBeVisible();
 
+  // 紧凑底部抽屉，上方保留超过一半屏幕给画布
   const panelBox = await editorPanel.boundingBox();
   expect(panelBox).not.toBeNull();
-  expect(panelBox!.y).toBeGreaterThan(350);
+  expect(panelBox!.y).toBeGreaterThan(420);
 
+  // 4 个主分区按钮均清晰可见
+  await expect(page.getByTestId('tab-transform')).toBeVisible();
+  await expect(page.getByTestId('tab-layers')).toBeVisible();
+  await expect(page.getByTestId('tab-advanced')).toBeVisible();
+  await expect(page.getByTestId('tab-export')).toBeVisible();
+
+  // 一键切换选中首张贴纸并自动进入「调整」分页
+  await page.getByTestId('btn-editor-next').click();
+  await expect(page.getByTestId('btn-nudge-right')).toBeVisible();
+  await page.getByTestId('btn-nudge-right').click();
+  await page.getByTestId('btn-scale-inc').click();
+  await page.getByTestId('btn-flip-x').click();
+  await expect(page.getByTestId('btn-flip-x')).toContainText('已翻转');
+
+  // 切到「图层」分页验证一键阶段切换与图层重排
+  await page.getByTestId('tab-layers').click();
+  await expect(page.getByTestId('editor-layer-list')).toBeVisible();
+  await page.getByTestId('layer-item-rug').click();
+  await page.getByTestId('btn-layer-up').click();
+  await expect(page.getByTestId('btn-stage-2')).toBeVisible();
+
+  // 切到「导出」分页验证依赖校验通过与导出按钮
+  await page.getByTestId('tab-export').click();
+  await expect(editorPanel).toContainText('依赖图与阶段顺序校验正常');
+
+  // 收起与重新展开编辑器
   await collapseBtn.click();
   await expect(editorPanel).toHaveCount(0);
   await expect(page.getByTestId('btn-expand-editor')).toBeVisible();
